@@ -1,0 +1,40 @@
+<?php
+
+/**
+ * @file
+ * Install hooks for the Waterfowl module.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ */
+function farm_waterfowl_schema() {
+  return [
+    'farm_waterfowl_round' => [
+      'description' => 'Daily rounds already saved. The primary key makes it impossible to save the same round twice.',
+      'fields' => [
+        'id' => [
+          'description' => 'The unique ID that the phone gave the round.',
+          'type' => 'varchar_ascii',
+          'length' => 36,
+          'not null' => TRUE,
+        ],
+        'uid' => [
+          'description' => 'The user who saved the round.',
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'created' => [
+          'description' => 'When the server saved the round.',
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+      ],
+      'primary key' => ['id'],
+    ],
+  ];
+}

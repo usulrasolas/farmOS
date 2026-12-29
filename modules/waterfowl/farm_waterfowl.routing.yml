@@ -1,0 +1,8 @@
+farm_waterfowl.round:
+  path: '/farm/waterfowl/round'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\RoundController::save'
+  methods: [POST]
+  requirements:
+    _permission: 'access asset collection,create harvest log,create observation log'
+    _csrf_request_header_token: 'TRUE'
