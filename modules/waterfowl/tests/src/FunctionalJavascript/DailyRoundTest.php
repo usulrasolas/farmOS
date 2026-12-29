@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\farm_waterfowl\FunctionalJavascript;
+
+use Drupal\FunctionalJavascriptTests\DrupalSelenium2Driver;
+use Drupal\Tests\farm_test\FunctionalJavascript\FarmWebDriverTestBase;
+use Drupal\asset\Entity\Asset;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * Tests that a phone neither loses nor duplicates a round.
+ */
+#[Group('farm')]
+#[RunTestsInSeparateProcesses]
+class DailyRoundTest extends FarmWebDriverTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['farm_waterfowl', 'farm_worker'];
+
+  /**
+   * Name of the table egg box.
+   */
+  protected string $eggs;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    $flock = Asset::create(['type' => 'group', 'name' => 'Farm ducks']);
+    $flock->save();
+    $this->eggs = "flocks[{$flock->id()}][table]";
+    $this->drupalLogin($this->createUser([], NULL, FALSE, ['roles' => ['farm_worker']]));
+    $this->drupalGet('quick/daily_round');
+  }
+
+  /**
+   * Count the logs on the server.
+   */
+  protected function logCount(): int {
+    return (int) \Drupal::entityTypeManager()->getStorage('log')->getQuery()->accessCheck(FALSE)->count()->execute();
+  }
+
+  /**
+   * Type a number of table eggs and press Save.
+   */
+  protected function saveEggs(string $number): void {
+    $page = $this->getSession()->getPage();
+    $page->fillField($this->eggs, $number);
+    $page->find('css', '.daily-round [type=submit]')->press();
+  }
+
+  /**
+   * Wait for the status line to say something.
+   */
+  protected function waitForStatus(string $text): void {
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.daily-round__status').textContent.includes('$text')"), $this->getSession()->evaluateScript("document.querySelector('.daily-round__status').textContent"));
+  }
+
+  /**
+   * Get the value of the table egg box.
+   */
+  protected function eggValue(): string {
+    return $this->getSession()->getPage()->findField($this->eggs)->getValue();
+  }
+
+  /**
+   * Replace the browser's way to reach the server.
+   */
+  protected function setNetwork(string $fetch): void {
+    $this->getSession()->executeScript("window.realFetch = window.realFetch || window.fetch; window.fetch = $fetch;");
+  }
+
+  /**
+   * A round is saved without leaving the page, which is then ready for more.
+   */
+  public function testSave(): void {
+    $url = $this->getSession()->getCurrentUrl();
+    $this->saveEggs('12');
+    $this->waitForStatus('Saved 1 record');
+    $this->assertSame(1, $this->logCount());
+    $this->assertSame('', $this->eggValue());
+    $this->assertSame($url, $this->getSession()->getCurrentUrl());
+
+    // A second round is a new one, even with the same numbers.
+    $this->getSession()->executeScript("document.querySelector('.daily-round__status').textContent = ''");
+    $this->saveEggs('12');
+    $this->waitForStatus('Saved 1 record');
+    $this->assertSame(2, $this->logCount());
+  }
+
+  /**
+   * Tapping Save twice saves once and still shows what was saved.
+   */
+  public function testDoubleTap(): void {
+    $this->saveEggs('12');
+    $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Saved 1 record');
+    $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Saved 1 record');
+    $this->assertSame(1, $this->logCount());
+  }
+
+  /**
+   * A round entered without a connection survives a reload and sends itself.
+   */
+  public function testNoConnection(): void {
+    $this->setNetwork("() => Promise.reject(new TypeError('offline'))");
+    $this->saveEggs('12');
+    $this->waitForStatus('1 round is kept on this phone');
+    $this->assertSame(0, $this->logCount());
+
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus('Saved 1 record');
+    $this->assertSame(1, $this->logCount());
+  }
+
+  /**
+   * If only the server's answer is lost, the resend is not a duplicate.
+   */
+  public function testLostAnswer(): void {
+    $this->setNetwork("(url, options) => window.realFetch(url, options).then((response) => { if (options.method === 'POST') { throw new TypeError('lost'); } return response; })");
+    $this->saveEggs('12');
+    $this->waitForStatus('1 round is kept on this phone');
+    $this->assertSame(1, $this->logCount());
+
+    $this->setNetwork('window.realFetch');
+    $this->getSession()->executeScript("window.dispatchEvent(new Event('online'))");
+    $this->waitForStatus('Saved');
+    $this->assertSame(1, $this->logCount());
+  }
+
+  /**
+   * A round the server refuses can be put back in the form and corrected.
+   */
+  public function testRefusedRound(): void {
+    $this->saveEggs('1x');
+    $this->waitForStatus('Table eggs for Farm ducks must be a whole number');
+    $this->assertSame(0, $this->logCount());
+
+    $this->getSession()->getPage()->pressButton('Change it');
+    $this->assertSame('1x', $this->eggValue());
+    $this->saveEggs('1');
+    $this->waitForStatus('Saved 1 record');
+    $this->assertSame(1, $this->logCount());
+  }
+
+  /**
+   * A round is kept when the login has expired, with a link to log in.
+   */
+  public function testLoggedOut(): void {
+    $driver = $this->getSession()->getDriver();
+    assert($driver instanceof DrupalSelenium2Driver);
+    $driver->getWebDriverSession()->deleteAllCookies();
+    $this->saveEggs('12');
+    $this->waitForStatus('1 round is kept on this phone');
+    $this->assertSession()->linkExists('Log in to send it');
+    $this->assertSame(0, $this->logCount());
+  }
+
+  /**
+   * A fault on the server is not reported as a lost connection.
+   */
+  public function testServerFault(): void {
+    $this->setNetwork("(url, options) => options.method === 'POST' ? Promise.resolve(new Response('Sorry', {status: 500})) : window.realFetch(url, options)");
+    $this->saveEggs('12');
+    $this->waitForStatus('The server had a problem');
+    $this->setNetwork('window.realFetch');
+    $this->getSession()->executeScript("window.dispatchEvent(new Event('online'))");
+    $this->waitForStatus('Saved 1 record');
+    $this->assertSame(1, $this->logCount());
+  }
+
+  /**
+   * Numbers typed but not saved yet survive a reload.
+   */
+  public function testUnsavedNumbers(): void {
+    $this->getSession()->getPage()->fillField($this->eggs, '12');
+    $this->drupalGet('quick/daily_round');
+    $this->assertSame('12', $this->eggValue());
+    $this->waitForStatus('not saved yet');
+  }
+
+}

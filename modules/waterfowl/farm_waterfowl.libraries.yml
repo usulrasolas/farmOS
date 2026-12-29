@@ -1,0 +1,10 @@
+daily_round:
+  css:
+    theme:
+      css/daily_round.css: { }
+  js:
+    js/daily_round.js: { }
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once

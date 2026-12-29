@@ -1,0 +1,115 @@
+/**
+ * @file
+ * Daily round form. Boxes and buttons are sized for a thumb.
+ */
+
+.daily-round {
+  max-width: 40rem;
+}
+
+.daily-round__flock .form-item {
+  margin-block: 0;
+}
+
+.daily-round__flock > legend > .fieldset__label {
+  padding-block-end: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.daily-round .fieldset__legend {
+  margin-block-end: 0;
+}
+
+/* Keep the box being typed in clear of the title bar and the Save bar. */
+.daily-round__flock :is(input, textarea, summary) {
+  scroll-margin-block: 6rem 9rem;
+}
+
+.daily-round__place {
+  margin-block-end: 0.5rem;
+}
+
+.daily-round__member {
+  margin-block: 0 0.75rem;
+}
+
+.daily-round__hint {
+  margin-block: 0 0.5rem;
+}
+
+.daily-round__eggs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+
+/* Long and short titles share a row, so line the boxes up at the bottom. */
+.daily-round__eggs .form-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.daily-round__flock input[type="text"] {
+  width: 100%;
+  min-height: 3rem;
+}
+
+/* Text under 16px makes an iPhone zoom in when the box is tapped. */
+.daily-round__flock input[inputmode="numeric"] {
+  font-size: 1.375rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.daily-round__problem {
+  margin-block-end: 0;
+}
+
+.daily-round__problem .form-type--radio {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  margin-inline-end: 1rem;
+}
+
+.daily-round__problem .form-type--radio .form-item__label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  margin-block: 0;
+  padding-inline-start: 0.5rem;
+}
+
+.daily-round__problem .form-item {
+  margin-block-end: 0.75rem;
+}
+
+/* Save stays in reach however long the list of flocks is. */
+.daily-round > .form-actions {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  flex-direction: column;
+  align-items: stretch;
+  margin-block: 0;
+  padding-block: 0.75rem;
+  background: var(--gin-bg-layer, #fff);
+}
+
+.daily-round .form-actions [type="submit"] {
+  width: 100%;
+  min-height: 3.5rem;
+  margin: 0;
+}
+
+.daily-round__status {
+  overflow-y: auto;
+  max-height: 30vh;
+}
+
+.daily-round__status:not(:empty) {
+  margin-block-end: 0.5rem;
+}

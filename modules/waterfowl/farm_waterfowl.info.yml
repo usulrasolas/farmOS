@@ -1,0 +1,14 @@
+name: Waterfowl
+description: Phone-friendly daily round form for waterfowl flocks.
+type: module
+package: farmOS Contrib
+core_version_requirement: ^11
+dependencies:
+  - farm:farm_flag
+  - farm:farm_group
+  - farm:farm_harvest
+  - farm:farm_location
+  - farm:farm_observation
+  - farm:farm_quantity_standard
+  - farm:farm_quick
+  - farm:farm_unit

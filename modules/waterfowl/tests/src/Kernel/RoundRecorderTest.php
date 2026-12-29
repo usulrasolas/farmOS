@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\farm_waterfowl\Kernel;
+
+use Drupal\Core\Entity\EntityStorageException;
+use Drupal\farm_waterfowl\InvalidRoundException;
+use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\quantity\Entity\QuantityInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * Tests for saving a daily round.
+ */
+#[Group('farm')]
+#[RunTestsInSeparateProcesses]
+class RoundRecorderTest extends WaterfowlTestBase {
+
+  /**
+   * Record a round for one flock.
+   */
+  protected function record(array $flocks, array $round = []): array {
+    return \Drupal::service(RoundRecorder::class)->record($round + [
+      'id' => self::ROUND_ID,
+      'flocks' => $flocks,
+    ]);
+  }
+
+  /**
+   * Each egg grade is a separate quantity on one harvest log per flock.
+   */
+  public function testEggsAreSavedByGrade(): void {
+    $flock = $this->createFlock('Call ducks');
+    $pen = $this->createPen('Call pen');
+    $this->moveFlock($flock, $pen);
+    $this->record([$flock->id() => ['table' => '12', 'hatching' => '3', 'cracked' => '1']]);
+
+    $logs = $this->roundLogs();
+    $this->assertCount(1, $logs);
+    $this->assertEquals('harvest', $logs[0]->bundle());
+    $this->assertEquals('done', $logs[0]->get('status')->value);
+    $this->assertEquals('Eggs: Call ducks, 12 table, 3 hatching, 1 cracked', $logs[0]->label());
+    $this->assertEquals([$flock->id()], array_column($logs[0]->get('asset')->getValue(), 'target_id'));
+    $this->assertEquals([$pen->id()], array_column($logs[0]->get('location')->getValue(), 'target_id'));
+    $this->assertEquals([
+      'Table eggs' => '12 eggs',
+      'Hatching eggs' => '3 eggs',
+      'Cracked eggs' => '1 eggs',
+    ], $this->quantities($logs[0]));
+  }
+
+  /**
+   * A typed zero is a real observation, and a blank is not recorded.
+   */
+  public function testZeroIsKeptAndBlankIsNot(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $quiet = $this->createFlock('Call ducks');
+    $this->record([
+      $flock->id() => ['table' => '0', 'hatching' => '', 'cracked' => NULL],
+      $quiet->id() => ['table' => '', 'count' => ''],
+    ]);
+
+    $logs = $this->roundLogs();
+    $this->assertCount(1, $logs);
+    $this->assertEquals(['Table eggs' => '0 eggs'], $this->quantities($logs[0]));
+  }
+
+  /**
+   * The bird count is an estimate that never touches inventory.
+   */
+  public function testCountIsAnEstimate(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $this->record([$flock->id() => ['count' => '64']]);
+
+    $logs = $this->roundLogs();
+    $this->assertCount(1, $logs);
+    $this->assertEquals('observation', $logs[0]->bundle());
+    $this->assertEquals('done', $logs[0]->get('status')->value);
+    $this->assertEquals('Estimated count: Farm ducks, about 64', $logs[0]->label());
+    $this->assertEquals(['Estimated birds' => '64 birds'], $this->quantities($logs[0]));
+    $quantity = $logs[0]->get('quantity')->entity;
+    assert($quantity instanceof QuantityInterface);
+    $this->assertTrue($quantity->get('inventory_adjustment')->isEmpty());
+  }
+
+  /**
+   * A problem stays open and flagged until somebody deals with it.
+   */
+  public function testProblemStaysOpen(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $this->record([
+      $flock->id() => [
+        'problem' => ['kind' => 'died', 'number' => '2', 'band' => 'A17', 'note' => 'By the pond'],
+      ],
+    ]);
+
+    $logs = $this->roundLogs();
+    $this->assertCount(1, $logs);
+    $this->assertEquals('observation', $logs[0]->bundle());
+    $this->assertEquals('pending', $logs[0]->get('status')->value);
+    $this->assertEquals('priority', $logs[0]->get('flag')->value);
+    $this->assertEquals('Died: Farm ducks, band A17', $logs[0]->label());
+    $this->assertEquals(['Birds died' => '2 birds'], $this->quantities($logs[0]));
+    $this->assertEquals("Band: A17\n\nBy the pond", $logs[0]->get('notes')->value);
+  }
+
+  /**
+   * Details typed without choosing a kind of problem are not lost.
+   */
+  public function testProblemNoteWithoutKind(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $this->record([$flock->id() => ['problem' => ['kind' => '', 'note' => 'Fence down']]]);
+
+    $logs = $this->roundLogs();
+    $this->assertCount(1, $logs);
+    $this->assertEquals('Other problem: Farm ducks', $logs[0]->label());
+    $this->assertEquals('Fence down', $logs[0]->get('notes')->value);
+  }
+
+  /**
+   * Sending the same round twice saves it once.
+   */
+  public function testResendDoesNotDuplicate(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $this->assertCount(1, $this->record([$flock->id() => ['table' => '5']]));
+    $this->assertCount(0, $this->record([$flock->id() => ['table' => '5']]));
+    $this->assertCount(1, $this->roundLogs());
+  }
+
+  /**
+   * A failure part way leaves nothing behind, so a resend is safe.
+   */
+  public function testFailureSavesNothing(): void {
+    $flock = $this->createFlock('Farm ducks');
+    \Drupal::state()->set('farm_waterfowl_test.fail', TRUE);
+    $this->enableModules(['farm_waterfowl_test']);
+    try {
+      $this->record([$flock->id() => ['table' => '5', 'count' => '60']]);
+      $this->fail('The save should have failed.');
+    }
+    catch (EntityStorageException) {
+      $this->assertCount(0, $this->roundLogs());
+    }
+    \Drupal::state()->set('farm_waterfowl_test.fail', FALSE);
+    $this->assertCount(2, $this->record([$flock->id() => ['table' => '5', 'count' => '60']]));
+  }
+
+  /**
+   * A late send keeps the time of the round, and is never in the future.
+   */
+  public function testTimestamp(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $now = \Drupal::time()->getCurrentTime();
+    $this->record([$flock->id() => ['table' => '5']], ['timestamp' => $now - 7200]);
+    $this->record([$flock->id() => ['table' => '5']], [
+      'id' => '0b9f3a52-6d0e-4b0c-9a51-6c1c5f0f7a02',
+      'timestamp' => $now + 86400,
+    ]);
+    $logs = $this->roundLogs();
+    $this->assertEquals($now - 7200, $logs[0]->get('timestamp')->value);
+    $this->assertLessThanOrEqual(\Drupal::time()->getCurrentTime(), (int) $logs[1]->get('timestamp')->value);
+    $this->assertGreaterThanOrEqual($now, (int) $logs[1]->get('timestamp')->value);
+  }
+
+  /**
+   * Bad input is refused as a whole, with nothing saved.
+   */
+  #[DataProvider('badValues')]
+  public function testBadValuesAreRefused(array $values): void {
+    $flock = $this->createFlock('Farm ducks');
+    try {
+      $this->record([$flock->id() => $values]);
+      $this->fail('The round should have been refused.');
+    }
+    catch (InvalidRoundException) {
+      $this->assertCount(0, $this->roundLogs());
+    }
+    $this->assertCount(1, $this->record([$flock->id() => ['table' => '5']]));
+  }
+
+  /**
+   * Values that must be refused.
+   */
+  public static function badValues(): array {
+    return [
+      'nothing entered' => [['table' => '', 'count' => '']],
+      'negative' => [['table' => '5', 'count' => '-1']],
+      'fraction' => [['table' => '1.5']],
+      'words' => [['table' => 'five']],
+      'too large' => [['table' => '1000000']],
+      'nested value' => [['table' => ['5']]],
+      'unknown problem' => [['problem' => ['kind' => 'eaten']]],
+      'nested problem note' => [['problem' => ['kind' => 'died', 'note' => ['x']]]],
+    ];
+  }
+
+  /**
+   * Messages are plain text, so that a phone can show them as they are.
+   */
+  public function testMessageIsPlainText(): void {
+    $flock = $this->createFlock("Kim's Runners & Rouens");
+    $this->expectExceptionMessage("Table eggs for Kim's Runners & Rouens must be a whole number");
+    $this->record([$flock->id() => ['table' => 'x']]);
+  }
+
+  /**
+   * A round needs a proper ID and flocks that exist and may be seen.
+   */
+  public function testBadRoundsAreRefused(): void {
+    $flock = $this->createFlock('Farm ducks');
+    $pen = $this->createPen('Pen');
+    $rounds = [
+      'bad id' => [[$flock->id() => ['table' => '5']], ['id' => 'nope']],
+      'missing flock' => [[999 => ['table' => '5']], []],
+      'not a flock' => [[$pen->id() => ['table' => '5']], []],
+    ];
+    foreach ($rounds as $case => [$flocks, $round]) {
+      try {
+        $this->record($flocks, $round);
+        $this->fail("Should have been refused: $case");
+      }
+      catch (InvalidRoundException) {
+        $this->assertCount(0, $this->roundLogs(), $case);
+      }
+    }
+    $this->setUpCurrentUser([], ['create harvest log', 'create observation log']);
+    $this->expectException(InvalidRoundException::class);
+    $this->record([$flock->id() => ['table' => '5']]);
+  }
+
+}
