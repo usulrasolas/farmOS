@@ -57,7 +57,7 @@
     const noticeKey = `${store}.notice`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|brood|change|fate|young|add|checks|give|treated|sale|buyer|hold|promised)\[/.test(input.name));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|brood|change|fate|young|add|unbanded|checks|give|treated|sale|buyer|hold|promised)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;
@@ -65,6 +65,8 @@
     let notice = null;
     // Why the last send didn't get through: offline, login or server.
     let trouble = 'offline';
+    // The day of the lines that say what was saved today.
+    let shownDay = new Date().toDateString();
 
     const queue = () => read(queueKey, []);
     const storeQueue = (items) => localStorage.setItem(queueKey, JSON.stringify(items));
@@ -139,7 +141,7 @@
       // A medicine or a sale is one entry with everything about it.
       const count = new Set(Object.keys(getFields())
         .filter((name) => !/\[(type|color|new_color)\]$|^(buyer|hold)\[/.test(name))
-        .map((name) => name.match(/^(give|(treated|sale|promised)\[\w+\])/)?.[0] ?? name)).size;
+        .map((name) => name.match(/^(give|unbanded|(treated|sale|promised)\[\w+\])/)?.[0] ?? name)).size;
       button.value = count ? Drupal.formatPlural(count, 'Save 1 entry', 'Save @count entries') : Drupal.t('Save');
     }
 
@@ -280,6 +282,17 @@
         logs: answer.logs,
         state: 'saved',
       };
+      showToday(answer.today ?? {});
+    }
+
+    /**
+     * Show what was saved today, on each flock and feeding group.
+     */
+    function showToday(today) {
+      shownDay = new Date().toDateString();
+      form.querySelectorAll('[data-today]').forEach((element) => {
+        element.textContent = today[element.dataset.today] ?? '';
+      });
     }
 
     /**
@@ -352,6 +365,10 @@
     });
     window.addEventListener('online', flush);
     document.addEventListener('visibilitychange', () => {
+      // A page that stayed open overnight has the lines of the day before.
+      if (!document.hidden && shownDay !== new Date().toDateString()) {
+        showToday({});
+      }
       if (!document.hidden && queue().length) {
         flush();
       }

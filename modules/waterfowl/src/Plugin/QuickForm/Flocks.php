@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\farm_waterfowl\Plugin\QuickForm;
 
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormStateInterface;
@@ -11,22 +13,26 @@ use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\asset\Entity\Asset;
+use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\BirdRecorder;
+use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FlockList;
+use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
 use Drupal\log\Entity\Log;
 
 /**
  * Flocks quick form.
  *
- * Every other form needs flocks. This adds several at once by name, and leaves
- * the rest of a group asset to its own page.
+ * Every other form needs flocks. This adds several at once by name, sets how
+ * many birds each has, and leaves the rest of a group asset to its own page.
  */
 #[QuickForm(
   id: 'flocks',
   label: new TranslatableMarkup('Flocks'),
-  description: new TranslatableMarkup('Add flocks, goose pairs and a sick pen. The other forms need them.'),
+  description: new TranslatableMarkup('Add flocks, goose pairs and a sick pen, and enter how many birds each has.'),
   helpText: new TranslatableMarkup('Birds that share a pen overnight are one flock, because their eggs can’t be told apart.'),
   permissions: [
     'access asset collection',
@@ -51,6 +57,10 @@ class Flocks extends QuickFormBase {
     AccountInterface $current_user,
     protected FlockList $flockList,
     protected Connection $database,
+    protected BirdRecorder $recorder,
+    protected BirdRegister $register,
+    protected TimeInterface $time,
+    protected UuidInterface $uuid,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -65,21 +75,27 @@ class Flocks extends QuickFormBase {
 
     $list = $this->flockList->load();
     if ($list) {
-      $form['now'] = [
-        '#theme' => 'item_list',
+      $form['count'] = [
+        '#type' => 'fieldset',
         '#title' => $this->t('Flocks you have'),
-        '#items' => array_map(fn (array $row) => $row['flock']->toLink()->toRenderable() + [
-          'children' => array_map(fn ($member) => $member->toLink()->toRenderable(), $row['members']),
-        ], $list),
+        '#tree' => TRUE,
+        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+        'hint' => $this->hint($this->t('Enter how many birds a flock has now, with and without bands. Leave it blank to keep the number on record.')),
       ];
+      foreach ($list as ['flock' => $flock, 'members' => $members]) {
+        $form['count'][$flock->id()] = $this->countField($flock, (bool) $members);
+        foreach ($members as $member) {
+          $form['count'][$member->id()] = $this->countField($member, FALSE);
+        }
+      }
     }
     $form['names'] = [
       '#type' => 'textarea',
       '#title' => $list ? $this->t('Add flocks') : $this->t('Your flocks'),
       '#description' => $this->t('One name on each line.'),
       '#attributes' => ['placeholder' => $this->t("Farm ducks\nCall ducks\nGeese"), 'autocomplete' => 'off'],
-      '#rows' => 4,
-      '#required' => TRUE,
+      '#rows' => $list ? 2 : 4,
+      '#required' => !$list,
     ];
     if ($list) {
       $form['inside'] = [
@@ -105,6 +121,28 @@ class Flocks extends QuickFormBase {
       'submit' => ['#type' => 'submit', '#value' => $this->t('Save'), '#button_type' => 'primary'],
     ];
     return $form;
+  }
+
+  /**
+   * Build the box for how many birds a flock has.
+   */
+  protected function countField(AssetInterface $flock, bool $has_members): array {
+    $now = $this->time->getCurrentTime();
+    ['banded' => $banded, 'unbanded' => $unbanded] = $this->register->total($flock, $now, $now);
+    $facts = $banded + $unbanded
+      ? $this->t('On record: @total = @banded banded + @unbanded without bands', ['@total' => $banded + $unbanded, '@banded' => $banded, '@unbanded' => $unbanded])
+      : $this->t('No birds on record');
+    $field = $this->numberField($this->t('@flock, birds in all', ['@flock' => $flock->label()]), ['count', $flock->id()]);
+    $field['#description'] = $has_members ? $this->t('@facts. This includes the pairs below.', ['@facts' => $facts]) : $facts;
+    return $field;
+  }
+
+  /**
+   * Get the numbers of birds that were typed, as an entry for BirdRecorder.
+   */
+  protected function countEntry(FormStateInterface $form_state): ?array {
+    $count = array_filter((array) $form_state->getValue('count', []), fn (mixed $value) => is_string($value) && trim($value) !== '');
+    return $count ? ['id' => $this->uuid->generate(), 'count' => $count] : NULL;
   }
 
   /**
@@ -144,6 +182,18 @@ class Flocks extends QuickFormBase {
       }
       $taken[mb_strtolower($name)] = TRUE;
     }
+    $entry = $this->countEntry($form_state);
+    if ($entry) {
+      try {
+        $this->recorder->validate($entry);
+      }
+      catch (InvalidRoundException $e) {
+        $form_state->setErrorByName('count', $e->getMessage());
+      }
+    }
+    elseif (!$this->names($form_state)) {
+      $form_state->setErrorByName('names', $this->t('Enter the number of birds in a flock, or the name of a new flock.'));
+    }
   }
 
   /**
@@ -152,6 +202,8 @@ class Flocks extends QuickFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $transaction = $this->database->startTransaction();
     try {
+      $entry = $this->countEntry($form_state);
+      $counts = $entry ? $this->recorder->record($entry) : [];
       $flocks = [];
       foreach ($this->names($form_state) as $name) {
         $flock = Asset::create(['type' => 'group', 'name' => $name]);
@@ -160,7 +212,7 @@ class Flocks extends QuickFormBase {
       }
       $inside = $form_state->getValue('inside');
       $parent = $inside ? $this->entityTypeManager->getStorage('asset')->load($inside) : NULL;
-      if ($parent) {
+      if ($parent && $flocks) {
         Log::create([
           'type' => 'observation',
           'name' => $this->t('Part of @flock: @names', ['@flock' => $parent->label(), '@names' => $this->shortList($flocks)]),
@@ -175,6 +227,12 @@ class Flocks extends QuickFormBase {
     catch (\Throwable $e) {
       $transaction->rollBack();
       throw $e;
+    }
+    foreach ($counts as $log) {
+      $this->messenger()->addStatus($this->t('Saved: @log', ['@log' => $log->label()]));
+    }
+    if (!$flocks) {
+      return;
     }
     $this->messenger()->addStatus($this->formatPlural(count($flocks), 'Added 1 flock: @names', 'Added @count flocks: @names', ['@names' => $this->shortList($flocks)]));
   }

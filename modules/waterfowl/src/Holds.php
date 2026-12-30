@@ -44,6 +44,7 @@ class Holds {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected GroupMembershipInterface $groupMembership,
     protected TimeInterface $time,
+    protected BirdRegister $register,
   ) {}
 
   /**
@@ -260,6 +261,10 @@ class Holds {
       return TRUE;
     }
     $now = $this->time->getCurrentTime();
+    // The birds without bands were in their flock before they were counted.
+    if ($this->register->isFlockCount($animal, $now) && array_intersect(array_keys($this->above($animal, $now)), $targets)) {
+      return TRUE;
+    }
     $last = $treatment['last'] === NULL ? $now : min($now, (int) strtotime("{$treatment['last']} 23:59:59"));
     foreach ([$treatment['from'], ...$this->moveTimes($animal, $treatment['from'], $last)] as $time) {
       if (array_intersect(array_keys($this->above($animal, $time)), $targets)) {
@@ -281,7 +286,7 @@ class Holds {
    * Check whether an animal is known to be male.
    */
   protected function isMale(AssetInterface $animal): bool {
-    return $animal->get('sex')->value === 'M';
+    return $animal->hasField('sex') && $animal->get('sex')->value === 'M';
   }
 
   /**
