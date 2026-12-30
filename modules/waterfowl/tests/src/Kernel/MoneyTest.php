@@ -76,7 +76,7 @@ class MoneyTest extends WaterfowlTestBase {
     $this->assertSame(3, $everything['log']);
     $this->assertSame($everything, $this->listed($helper));
     // Only the 24 eggs that were gathered. A list of quantities has the names
-    // of the logs, so the number of eggs that were sold would show the price
+    // of the logs, so the number of eggs that were sold would show the price.
     $this->assertSame(['log' => 1, 'quantity' => 1], $this->listed($worker));
     $this->assertGreaterThan(3, $everything['quantity']);
 

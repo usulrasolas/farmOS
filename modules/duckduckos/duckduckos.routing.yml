@@ -1,0 +1,7 @@
+duckduckos.manifest:
+  path: '/duckduckos/manifest.json'
+  defaults:
+    _controller: '\Drupal\duckduckos\Controller\HomeScreenController::manifest'
+  requirements:
+    # A phone asks for it without the login. It has only the name and icons.
+    _access: 'TRUE'

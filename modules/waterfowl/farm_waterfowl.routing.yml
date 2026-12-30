@@ -130,6 +130,14 @@ farm_waterfowl.money_csv:
   options:
     no_cache: TRUE
 
+farm_waterfowl.pen_codes:
+  path: '/farm/waterfowl/pen-codes'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\PenCodeController::show'
+    _title: 'Pen codes'
+  requirements:
+    _permission: 'access asset collection,create harvest log,create observation log'
+
 farm_waterfowl.settings:
   path: '/farm/settings/waterfowl'
   defaults:

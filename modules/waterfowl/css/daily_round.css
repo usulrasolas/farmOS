@@ -279,3 +279,8 @@
   flex-wrap: wrap;
   column-gap: 1rem;
 }
+
+/* The bars at the top of the page would cover the name of the flock. */
+.daily-round__here {
+  scroll-margin-top: 7rem;
+}

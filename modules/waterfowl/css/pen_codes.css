@@ -1,0 +1,78 @@
+/**
+ * @file
+ * The sheet with a code for each pen.
+ */
+
+.pen-codes__setup {
+  max-width: 40rem;
+}
+
+.pen-codes__setup label {
+  display: block;
+  font-weight: 700;
+}
+
+.pen-codes__setup input {
+  width: 100%;
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+.pen-codes__setup .button {
+  min-height: 3rem;
+  margin: 0.75rem 0;
+}
+
+.pen-codes__warning {
+  font-weight: 700;
+}
+
+.pen-codes__sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+
+/* A code has to be dark on light, also when the page is dark. */
+.pen-codes__sheet section {
+  padding: 1rem;
+  text-align: center;
+  color: #000;
+  background: #fff;
+  border: 1px dashed #767676;
+  break-inside: avoid;
+}
+
+.pen-codes__sheet h2 {
+  margin: 0;
+  color: #000;
+}
+
+.pen-codes__sheet p {
+  margin: 0;
+}
+
+.pen-codes__sheet svg {
+  width: 100%;
+  max-width: 20rem;
+}
+
+.pen-codes__link {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  .pen-codes__setup {
+    display: none;
+  }
+
+  .pen-codes__sheet {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Only the codes go on the paper. */
+  body:has(.pen-codes) :is(header, footer, nav, .gin-secondary-toolbar, .region-header, .region-breadcrumb, .region-footer, #block-farm-powered-by, .block-farm-powered-by-block) {
+    display: none !important;
+  }
+}

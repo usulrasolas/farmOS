@@ -14,3 +14,8 @@ farm_waterfowl.money:
   description: 'Income and spending of a year, with a file for a spreadsheet.'
   parent: farm_waterfowl.reports
   route_name: farm_waterfowl.money
+farm_waterfowl.pen_codes:
+  title: 'Pen codes'
+  description: 'Print a code for each pen that opens the daily round at its flock.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.pen_codes

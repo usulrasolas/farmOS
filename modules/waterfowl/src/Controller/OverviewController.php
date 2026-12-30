@@ -179,7 +179,7 @@ class OverviewController extends ControllerBase {
    * Send the sales and purchases of a year as a file.
    */
   public function csv(int $year): Response {
-    return new Response($this->ledger->csv($year), 200, [
+    return new Response($this->ledger->csv($year), Response::HTTP_OK, [
       'Content-Type' => 'text/csv; charset=utf-8',
       'Content-Disposition' => "attachment; filename=\"sales-and-purchases-$year.csv\"",
       'Cache-Control' => 'private, no-store',

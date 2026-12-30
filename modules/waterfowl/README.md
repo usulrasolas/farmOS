@@ -623,6 +623,14 @@ cause that nobody entered counts as not known.
   Purchases. The file has one line for each of them, for a spreadsheet. Only those who
   may see sales and spending can open it.
 
+### Pen codes
+
+`/farm/waterfowl/pen-codes` prints a QR code for each flock. Scanning it opens the
+daily round at that flock (`/quick/daily_round?flock=ID`). The browser draws the codes,
+so nothing goes to another site. Print them once phones can reach the site, with the
+address that the phones use, because the address is in the code. `js/vendor/qrcode.js`
+is qrcode-generator 2.0.4, MIT license, unchanged.
+
 ### On a phone
 
 Up to 48rem wide, the dashboard leaves out the map, the tables with tasks and the

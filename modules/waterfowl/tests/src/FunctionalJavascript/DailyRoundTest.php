@@ -9,6 +9,7 @@ use Drupal\FunctionalJavascriptTests\DrupalSelenium2Driver;
 use Drupal\Tests\farm_test\FunctionalJavascript\FarmWebDriverTestBase;
 use Drupal\asset\Entity\Asset;
 use Drupal\log\Entity\Log;
+use Drupal\taxonomy\Entity\Term;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -422,6 +423,54 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->assertNull($page->find('css', '.daily-round__care'));
     \Drupal::entityTypeManager()->getStorage('log')->resetCache();
     $this->assertSame('done', Log::load($log->id())->get('status')->value);
+  }
+
+  /**
+   * A code at a pen opens the round at its flock.
+   */
+  public function testPenCode(): void {
+    // Another flock has a bird, so that the round folds the one without.
+    $breed = Term::create(['vid' => 'animal_type', 'name' => 'Runner']);
+    $breed->save();
+    $bird = Asset::create(['type' => 'animal', 'name' => 'Duck', 'animal_type' => $breed]);
+    $bird->save();
+    Log::create([
+      'type' => 'observation',
+      'name' => 'Added',
+      'status' => 'done',
+      'timestamp' => \Drupal::time()->getCurrentTime() - 60,
+      'asset' => [$bird],
+      'group' => [(int) filter_var($this->eggs, FILTER_SANITIZE_NUMBER_INT)],
+      'is_group_assignment' => TRUE,
+    ])->save();
+    $other = Asset::create(['type' => 'group', 'name' => 'Sick pen']);
+    $other->save();
+    $id = $other->id();
+    $page = $this->getSession();
+    $this->drupalGet('farm/waterfowl/pen-codes');
+    $code = "document.querySelector('[data-flock=\"$id\"]')";
+    $this->assertTrue($page->wait(10000, "$code.querySelector('svg path')"));
+    $path = "$code.querySelector('svg path').getAttribute('d')";
+    $before = $page->evaluateScript($path);
+    $link = "$code.querySelector('.pen-codes__link').textContent";
+    $this->assertStringEndsWith("/quick/daily_round?flock=$id", $page->evaluateScript($link));
+
+    // Another address makes other codes, and one that can't be used makes none.
+    $address = $page->getPage()->findField('Address of the site');
+    $address->setValue('https://farm.example.com/');
+    $this->assertSame("https://farm.example.com/quick/daily_round?flock=$id", $page->evaluateScript($link));
+    $this->assertNotSame($before, $page->evaluateScript($path));
+    $address->setValue('farm');
+    $this->assertNull($page->evaluateScript("$code.querySelector('svg path')"));
+    $address->setValue('http://localhost:8080');
+    $this->assertTrue($page->evaluateScript("!document.querySelector('.pen-codes__warning').hidden"));
+
+    // The flock has no birds, so that it is one closed line without the code.
+    $this->drupalGet('quick/daily_round', ['query' => ['flock' => $id]]);
+    $this->assertTrue($page->wait(10000, "document.querySelector('.daily-round__here')"));
+    $this->assertTrue($page->evaluateScript("document.querySelector('.daily-round__here').open && document.querySelector('.daily-round__here').contains(document.getElementsByName('flocks[$id][table]')[0])"));
+    // Its first box is on the screen without scrolling.
+    $this->assertTrue($page->wait(5000, "window.scrollY > 0 && document.getElementsByName('flocks[$id][table]')[0].getBoundingClientRect().bottom < window.innerHeight"));
   }
 
 }

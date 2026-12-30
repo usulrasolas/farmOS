@@ -49,6 +49,30 @@
       .finally(() => clearTimeout(timer));
   }
 
+  /**
+   * Open and show the flock that a code at a pen asks for.
+   */
+  function showFlock(form) {
+    const id = new URLSearchParams(window.location.search).get('flock');
+    const box = /^\d+$/.test(id ?? '') && inputOf(form, id);
+    const card = box && box.closest('.daily-round__flock');
+    if (card) {
+      card.classList.add('daily-round__here');
+      if (card.tagName === 'DETAILS') {
+        card.open = true;
+      }
+      // Wait until the reminders and the lines of today have their height.
+      setTimeout(() => card.scrollIntoView({ block: 'start' }), 100);
+    }
+  }
+
+  /**
+   * Get the first box of a flock.
+   */
+  function inputOf(form, id) {
+    return Array.from(form.elements).find((input) => input.name.startsWith(`flocks[${id}][`));
+  }
+
   function start(form) {
     const settings = drupalSettings.farmWaterfowl;
     const store = `farmWaterfowl.${settings.uid}${settings.store ? `.${settings.store}` : ''}`;
@@ -622,6 +646,7 @@
       changeDay();
       notice = { text: Drupal.t('What you typed earlier is still here. It is not saved yet.'), state: 'info' };
     }
+    showFlock(form);
     if (reloaded && !queue().length) {
       render();
     }
