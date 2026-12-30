@@ -1,0 +1,6 @@
+theme:
+  version: 1.0
+  css:
+    theme:
+      css/theme.css: { }
+      css/icons.css: { }

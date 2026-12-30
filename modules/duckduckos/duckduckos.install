@@ -1,0 +1,64 @@
+<?php
+
+/**
+ * @file
+ * Sets the logo, name and dark mode, and puts them back on uninstall.
+ */
+
+declare(strict_types=1);
+
+/**
+ * The settings that the module changes, as [config name, key].
+ */
+function _duckduckos_settings(): array {
+  return [
+    ['system.site', 'name'],
+    ['gin.settings', 'logo.path'],
+    ['gin.settings', 'logo.use_default'],
+    ['gin.settings', 'favicon.path'],
+    ['gin.settings', 'favicon.use_default'],
+    ['gin.settings', 'enable_darkmode'],
+  ];
+}
+
+/**
+ * Implements hook_install().
+ */
+function duckduckos_install($is_syncing): void {
+  if ($is_syncing) {
+    return;
+  }
+  $logo = \Drupal::service('extension.list.module')->getPath('duckduckos') . '/images/logo.svg';
+  $new = [
+    'DuckDuckOS',
+    $logo,
+    FALSE,
+    $logo,
+    FALSE,
+    // Follow the phone or computer setting.
+    'auto',
+  ];
+  $previous = [];
+  foreach (_duckduckos_settings() as $i => [$name, $key]) {
+    $config = \Drupal::configFactory()->getEditable($name);
+    $previous[$i] = $config->get($key);
+    $config->set($key, $new[$i])->save();
+  }
+  \Drupal::state()->set('duckduckos.previous', $previous);
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function duckduckos_uninstall($is_syncing): void {
+  if ($is_syncing) {
+    return;
+  }
+  $previous = \Drupal::state()->get('duckduckos.previous', []);
+  foreach (_duckduckos_settings() as $i => [$name, $key]) {
+    if (array_key_exists($i, $previous)) {
+      \Drupal::configFactory()->getEditable($name)->set($key, $previous[$i])->save();
+    }
+  }
+  \Drupal::state()->delete('duckduckos.previous');
+}
