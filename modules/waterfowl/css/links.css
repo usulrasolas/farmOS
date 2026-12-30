@@ -21,3 +21,19 @@
   font-weight: 600;
   text-decoration: none;
 }
+
+.waterfowl-links > :has(.waterfowl-links__reminders) {
+  grid-column: 1 / -1;
+}
+
+.waterfowl-links ul.waterfowl-links__reminders {
+  margin: 0;
+  padding: 0;
+}
+
+.waterfowl-links .waterfowl-links__reminders li {
+  margin: 0;
+  padding-block: 0.5rem;
+  font-weight: 700;
+  list-style: none;
+}

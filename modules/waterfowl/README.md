@@ -104,6 +104,30 @@ then on. These are starting values, to replace with your own results:
 Neither source has a separate figure for call ducks or for Dewlap Toulouse. The
 **Days** column of the hatch results shows how long each batch really took.
 
+### Reminders of lockdown and the hatch
+
+They show on top of the daily round and on the dashboard. With L the date of the
+move to the hatcher, H the hatch date and E the days in the **Early** column:
+
+- Lockdown shows from L − 1 until the move is recorded.
+- If E = 0, the hatch shows from H − 1 as one fixed day.
+- If E > 0, the hatch shows from H − E − 1 as a date to start watching from, which is
+  H − E, with H as the usual day.
+- The hatch stays until it is recorded without **More may still hatch**.
+
+For example, goose eggs set on March 1 have L = March 28, H = March 31 and E = 2, so
+watching starts on March 29.
+
+L and H are the dates of the pending logs. So moving a log moves its reminder, and
+eggs that were set before this existed have the reminders too. Changing E also
+applies to eggs that are already set.
+
+| Breeds | Early | Watch from day | Source |
+| --- | --- | --- | --- |
+| Geese | 2 | 28 | [Michigan State University](https://www.canr.msu.edu/uploads/234/43487/livestock/raising_waterfowl.pdf): 28 to 30 days for most geese |
+| Call ducks | 2 | 26 | [British Call Duck Club](http://www.britishcallduckclub.org.uk/Breedingcallducks.html): mark day 26 and day 28 |
+| Other ducks | 0 | One fixed day, 28 | The sources above |
+
 ### Hatch rates
 
 **Hatch results** (`/farm/waterfowl/hatches`) shows finished batches by breed, by

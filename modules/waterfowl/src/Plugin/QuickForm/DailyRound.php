@@ -18,6 +18,7 @@ use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
+use Drupal\farm_waterfowl\HatchReminders;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
@@ -62,6 +63,7 @@ class DailyRound extends QuickFormBase {
     protected Holds $holds,
     protected Sales $sales,
     protected TimeInterface $time,
+    protected HatchReminders $hatchReminders,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -93,7 +95,7 @@ class DailyRound extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
       ];
     }
-    if ($reminders = [...$this->promises(), ...$this->reminders($flocks)]) {
+    if ($reminders = [...$this->hatchReminders->build(), ...$this->promises(), ...$this->reminders($flocks)]) {
       $form['reminders'] = [
         '#theme' => 'item_list',
         '#items' => $reminders,

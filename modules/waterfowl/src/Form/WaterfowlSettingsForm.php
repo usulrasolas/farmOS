@@ -97,12 +97,13 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       '#type' => 'table',
       '#attributes' => ['class' => ['waterfowl-breeds']],
       '#attached' => ['library' => ['farm_waterfowl/settings']],
-      '#caption' => $this->t('Breeds and the days when each step is due. The day the eggs are set is day 0. Changes apply to eggs set from then on. To remove a breed, blank its name.'),
+      '#caption' => $this->t('Breeds and the days when each step is due. The day the eggs are set is day 0. Changes to those days apply to eggs set from then on. “Early” is how many days before the hatch day to start watching, and 0 or blank means one fixed day. It applies right away. To remove a breed, blank its name.'),
       '#header' => [
         $this->t('Breed'),
         $this->t('Candle'),
         $this->t('To hatcher'),
         $this->t('Hatch'),
+        $this->t('Early'),
       ],
     ];
     // Three blank rows to add breeds.
@@ -125,6 +126,14 @@ class WaterfowlSettingsForm extends ConfigFormBase {
           '#max' => 60,
         ];
       }
+      $form['breeds'][$delta]['early'] = [
+        '#type' => 'number',
+        '#title' => $this->t('Days before the hatch day to start watching'),
+        '#title_display' => 'invisible',
+        '#default_value' => $breed['early'] ?? '',
+        '#min' => 0,
+        '#max' => 60,
+      ];
     }
     $form['incubators'] = [
       '#type' => 'checkboxes',
@@ -207,6 +216,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
           'candle' => (int) $breed['candle'],
           'lockdown' => (int) $breed['lockdown'],
           'hatch' => (int) $breed['hatch'],
+          'early' => (int) $breed['early'],
         ];
       }
     }
@@ -262,6 +272,9 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       $names[$name] = TRUE;
       if ($breed['candle'] < 1 || $breed['candle'] >= $breed['lockdown'] || $breed['lockdown'] >= $breed['hatch']) {
         $form_state->setErrorByName("breeds][$delta][candle", $this->t('The days for @breed must be filled in and go up from candling to the hatcher to the hatch.', ['@breed' => $breed['name']]));
+      }
+      elseif ($breed['early'] < 0 || $breed['hatch'] - $breed['early'] < $breed['lockdown']) {
+        $form_state->setErrorByName("breeds][$delta][early", $this->t('Watching for @breed can’t start before the move to the hatcher.', ['@breed' => $breed['name']]));
       }
     }
   }
