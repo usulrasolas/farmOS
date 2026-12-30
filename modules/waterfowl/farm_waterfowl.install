@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+use Drupal\farm_waterfowl\FeedGroups;
+
 /**
  * Implements hook_schema().
  */
@@ -37,4 +39,11 @@ function farm_waterfowl_schema() {
       'primary key' => ['id'],
     ],
   ];
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function farm_waterfowl_uninstall() {
+  \Drupal::state()->delete(FeedGroups::LAST_FEEDS);
 }
