@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Entity\EntityMalformedException;
+use Drupal\Core\Utility\Error;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
@@ -108,6 +110,11 @@ class RoundController extends ControllerBase {
     }
     catch (InvalidRoundException $e) {
       return new JsonResponse(['message' => $e->getMessage()], 422);
+    }
+    catch (EntityMalformedException $e) {
+      // Sending it again can't help, and would hold up every later entry.
+      Error::logException($this->getLogger('farm_waterfowl'), $e);
+      return new JsonResponse(['message' => $this->t('Something in this entry can’t be saved. Check the numbers and dates.')], 422);
     }
     return new JsonResponse([
       'saved' => $round['id'],

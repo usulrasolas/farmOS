@@ -142,7 +142,7 @@ class Incubation extends QuickFormBase {
 
     $card = [
       '#type' => 'fieldset',
-      '#title' => $batch->label(),
+      '#title' => $this->name($batch->label()),
       '#attributes' => ['class' => ['daily-round__flock']],
       'facts' => [
         '#plain_text' => implode(' · ', $facts),

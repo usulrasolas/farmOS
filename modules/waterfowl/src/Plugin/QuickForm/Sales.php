@@ -218,7 +218,7 @@ class Sales extends QuickFormBase {
     $eggs = SaleReader::isEggs($log);
     return [
       '#type' => 'fieldset',
-      '#title' => $log->label(),
+      '#title' => $this->name($log->label()),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set', 'sales__promise']],
       'due' => [
         '#plain_text' => $this->t('For @day', ['@day' => Holds::format(Holds::day((int) $log->get('timestamp')->value))]),

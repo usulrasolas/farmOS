@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\farm_waterfowl\Form;
 
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -49,7 +50,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
     $flocks = [];
     foreach ($this->flockList->load() as ['flock' => $flock, 'members' => $members]) {
       foreach ([$flock, ...$members] as $asset) {
-        $flocks[$asset->id()] = $asset->label();
+        $flocks[$asset->id()] = Html::escape((string) $asset->label());
       }
     }
 
@@ -203,7 +204,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       ->condition('archived', 0)
       ->sort('name')
       ->execute();
-    return array_map(fn ($asset) => $asset->label(), $storage->loadMultiple($ids));
+    return array_map(fn ($asset) => Html::escape((string) $asset->label()), $storage->loadMultiple($ids));
   }
 
   /**

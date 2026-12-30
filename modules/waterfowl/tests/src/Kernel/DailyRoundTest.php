@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\farm_waterfowl\Kernel;
 
+use Drupal\Core\Entity\EntityMalformedException;
 use Drupal\farm_quick\Form\QuickForm;
 use Drupal\farm_waterfowl\Controller\RoundController;
+use Drupal\farm_waterfowl\Form\WaterfowlSettingsForm;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
@@ -48,6 +50,45 @@ class DailyRoundTest extends WaterfowlTestBase {
     $this->assertArrayNotHasKey('problem', $member);
     $this->assertEquals("flocks[{$pair->id()}][table]", $member['eggs']['table']['#name']);
     $this->assertSame(0, $form['#cache']['max-age']);
+  }
+
+  /**
+   * A name shows as it was typed, once escaped, on every kind of card.
+   */
+  public function testNames(): void {
+    $flock = $this->createFlock('<b>Runners</b> & "Co"');
+    $this->assignFlock($this->createFlock('<b>Pair</b>'), $flock);
+    foreach (['daily_round', 'band_check', 'medicine', 'sales', 'birds', 'incubation', 'move'] as $id) {
+      $form = \Drupal::formBuilder()->getForm(QuickForm::class, $id);
+      $html = (string) \Drupal::service('renderer')->renderInIsolation($form);
+      $this->assertStringNotContainsString('<b>', $html, $id);
+      $this->assertStringNotContainsString('&amp;lt;b', $html, $id);
+      if ($id === 'daily_round') {
+        $this->assertStringContainsString('&lt;b&gt;Runners&lt;/b&gt; &amp; &quot;Co&quot;', $html);
+        $this->assertStringContainsString('&lt;b&gt;Pair&lt;/b&gt;', $html);
+      }
+    }
+    $form = \Drupal::formBuilder()->getForm(WaterfowlSettingsForm::class);
+    $html = (string) \Drupal::service('renderer')->renderInIsolation($form);
+    $this->assertStringNotContainsString('<b>', $html);
+    $this->assertStringContainsString('&lt;b&gt;Runners&lt;/b&gt;', $html);
+    $this->assertStringNotContainsString('&amp;lt;b', $html);
+  }
+
+  /**
+   * An entry that can't be stored gets an answer that stops the phone.
+   */
+  public function testNotStorable(): void {
+    $request = new Request(content: json_encode(['id' => self::ROUND_ID, 'uid' => (int) \Drupal::currentUser()->id()]));
+    $controller = RoundController::create($this->container);
+    $receive = fn (\Throwable $e) => (new \ReflectionMethod($controller, 'receive'))->invoke($controller, $request, fn () => throw $e);
+    $response = $receive(new EntityMalformedException('internal detail'));
+    $this->assertSame(422, $response->getStatusCode());
+    $this->assertStringNotContainsString('internal detail', $response->getContent());
+
+    // Any other failure may pass, so the phone has to try again.
+    $this->expectException(\RuntimeException::class);
+    $receive(new \RuntimeException());
   }
 
   /**
