@@ -10,6 +10,7 @@ use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\Url;
 use Drupal\asset\Entity\AssetInterface;
+use Drupal\farm_quick\Traits\QuickStringTrait;
 
 /**
  * Collects what there is to do, for the daily round and the dashboard.
@@ -19,6 +20,7 @@ use Drupal\asset\Entity\AssetInterface;
  */
 class Reminders {
 
+  use QuickStringTrait;
   use StringTranslationTrait;
 
   /**
@@ -220,7 +222,9 @@ class Reminders {
       if ($days !== NULL && $days <= Stock::LOW) {
         $lines[] = [
           '#type' => 'link',
-          '#title' => $this->formatPlural((int) round($days), 'Feed runs low? @feed, enough for about 1 day', 'Feed runs low? @feed, enough for about @count days', ['@feed' => $feed]),
+          '#title' => $days < 0.5
+            ? $this->t('Feed runs low? @feed is about finished', ['@feed' => $feed])
+            : $this->formatPlural((int) round($days), 'Feed runs low? @feed, enough for about 1 day', 'Feed runs low? @feed, enough for about @count days', ['@feed' => $feed]),
           '#url' => $url,
         ];
       }
@@ -313,7 +317,7 @@ class Reminders {
       }
       $given = $given ?: $this->given($now) + [0 => 0];
       $birds = $this->birdNames($treatment);
-      $time = $given["{$treatment['product']}, $birds"] ?? NULL;
+      $time = $given[$this->trimString(self::DOSE . ": {$treatment['product']}, $birds", 255)] ?? NULL;
       $doses[$id] = [
         'treatment' => $treatment,
         'birds' => $birds,
@@ -338,12 +342,12 @@ class Reminders {
   }
 
   /**
-   * Get when doses were given today, keyed by the end of the log's name.
+   * Get when doses were given today, keyed by the log's name.
    */
   protected function given(int $now): array {
     $given = [];
     foreach ($this->roundLogs(self::DOSE, 'done', (int) strtotime(Holds::day($now) . ' 00:00')) as $log) {
-      $given[substr((string) $log->label(), strlen(self::DOSE . ': '))] = (int) $log->get('timestamp')->value;
+      $given[(string) $log->label()] = (int) $log->get('timestamp')->value;
     }
     return $given;
   }

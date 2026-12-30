@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\EggBatches;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
+use Drupal\farm_waterfowl\RoundEditor;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\log\Entity\Log;
 use Drupal\log\Entity\LogInterface;
@@ -569,6 +570,39 @@ class BirdsTest extends WaterfowlTestBase {
     $this->clock = \Drupal::time()->getCurrentTime();
     $this->assertSame([6, 0], $this->total($this->calls));
     $this->assertFalse($build('birds')['add']['#open']);
+  }
+
+  /**
+   * A phone with a slow clock can report several birds that just moved.
+   */
+  public function testSlowClock(): void {
+    $this->add('1');
+    $this->add('2');
+    // The clock of this phone is behind both moves.
+    $this->clock -= 600;
+    [$log] = $this->record(['change' => ['bands' => '1, 2', 'what' => 'died']]);
+    $this->assertCount(2, $log->get('asset'));
+    $this->assertNull($this->bird('1'));
+    $this->assertNull($this->bird('2'));
+  }
+
+  /**
+   * Removing the death of the last young brings them back to their flock.
+   */
+  public function testRemoveDeathOfLastYoung(): void {
+    $young = $this->hatch(3, 60);
+    $this->record(['young' => [$young->id() => ['to' => "outside:{$this->ducks->id()}"]]]);
+    $before = $this->birds()->young(time());
+    $this->assertSame($this->ducks->id(), $before[$young->id()]['flock']?->id());
+    [$death] = $this->record(['young' => [$young->id() => ['died' => '3']]]);
+    $this->assertSame([], $this->birds()->young(time()));
+
+    \Drupal::service(RoundEditor::class)->change(['log' => $death->id(), 'remove' => TRUE]);
+    \Drupal::entityTypeManager()->getStorage('asset')->resetCache();
+    $after = $this->birds()->young(time())[$young->id()] ?? NULL;
+    $this->assertNotNull($after, 'The young are on record again.');
+    $this->assertSame(3, $after['number']);
+    $this->assertSame($this->ducks->id(), $after['flock']?->id());
   }
 
 }

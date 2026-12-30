@@ -317,4 +317,20 @@ class RoundStreamlineTest extends WaterfowlTestBase {
     $this->assertSame('Best day yet', $edit(25)->label());
   }
 
+  /**
+   * Deaths in one round never take off more birds than are on record.
+   */
+  public function testDeathsShareTheBirds(): void {
+    $id = $this->ducks->id();
+    $ago = \Drupal::time()->getCurrentTime() - 60;
+    $this->save(['timestamp' => $ago, 'count' => [$id => '1']], BirdRecorder::class);
+    [$sick] = $this->round(['problem' => ['kind' => 'sick', 'number' => '1']], ['timestamp' => $ago]);
+    $logs = $this->round(['problem' => ['kind' => 'died']], ['open' => [$sick->id() => ['status' => 'died']]]);
+    $this->assertSame(0, $this->unbanded());
+    // One comes off, and the other is left to report.
+    $names = array_map(fn ($log) => $log->label(), $logs);
+    $this->assertCount(1, array_filter($names, fn ($name) => str_starts_with($name, RoundEditor::UNBANDED)), implode('; ', $names));
+    $this->assertCount(1, array_filter($logs, fn ($log) => $log->get('status')->value === 'pending'));
+  }
+
 }

@@ -8,6 +8,7 @@ use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_group\GroupMembershipInterface;
 use Drupal\fraction\Fraction;
 use Drupal\log\Entity\LogInterface;
@@ -31,6 +32,7 @@ class RoundEditor extends RecorderBase {
     AccountInterface $current_user,
     TimeInterface $time,
     protected GroupMembershipInterface $groupMembership,
+    protected BirdRegister $register,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -160,12 +162,51 @@ class RoundEditor extends RecorderBase {
         }
       }
     }
+    elseif (str_starts_with((string) $log->label(), self::UNBANDED)) {
+      foreach ($log->get('asset')->referencedEntities() as $young) {
+        if ($finished = $this->finished($young)) {
+          $this->reopen($finished, $young);
+          $back[] = $young;
+        }
+      }
+    }
     $log->set('status', 'abandoned');
     $this->saveRevision($log, 'Removed on the daily round.');
     foreach ($back as $bird) {
       $bird->set('archived', FALSE);
       $this->validateAndSave($bird);
     }
+  }
+
+  /**
+   * Get the log that closed the record of young, if that is the last word.
+   */
+  protected function finished(AssetInterface $young): ?LogInterface {
+    if (!$young->get('archived')->value) {
+      return NULL;
+    }
+    $log = $this->groupMembership->getGroupAssignmentLog($young, $this->time->getCurrentTime() + 1);
+    if (!$log || !str_starts_with((string) $log->label(), BirdRecorder::FINISHED)) {
+      return NULL;
+    }
+    if (!$young->access('update', $this->currentUser)) {
+      $this->refuse($this->t('You may not change @bird.', ['@bird' => $young->label()]));
+    }
+    return $log;
+  }
+
+  /**
+   * Turn the log that closed the record of young into their reminder again.
+   */
+  protected function reopen(LogInterface $log, AssetInterface $young): void {
+    $hatched = (int) $young->get('birthdate')->value;
+    $log->set('name', $this->trimString("Band: {$young->label()}", 255));
+    $log->set('timestamp', max((int) $log->get('timestamp')->value, $hatched ? $this->register->bandingDue($hatched) : 0));
+    $log->set('status', 'pending');
+    $log->set('is_group_assignment', FALSE);
+    $log->set('is_movement', FALSE);
+    $log->set('location', []);
+    $this->saveRevision($log, 'Its birds are back on record.');
   }
 
   /**

@@ -8,11 +8,13 @@ use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Form\QuickForm;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
+use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\HatchReminders;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\MedicineRecorder;
+use Drupal\farm_waterfowl\PurchaseRecorder;
 use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\log\Entity\Log;
@@ -197,6 +199,34 @@ class RemindersTest extends WaterfowlTestBase {
     // A zero that was typed is an entry.
     $this->save(RoundRecorder::class, ['flocks' => [$this->ducks->id() => ['table' => '0']]]);
     $this->assertSame([], $reminders->noEggs($evening + 6 * 3600 - 1));
+  }
+
+  /**
+   * A dose counts as given, however long the names of the birds are.
+   */
+  public function testDoseWithLongName(): void {
+    $long = $this->createFlock(str_repeat('Long flock name ', 15) . 'end');
+    $this->save(MedicineRecorder::class, ['give' => ['who' => "flock:{$long->id()}", 'product' => 'A product with a name that is long too', 'last' => $this->day(1)]], 2);
+    $doses = \Drupal::service(Reminders::class)->doses();
+    $this->assertCount(1, $doses);
+    $this->save(RoundRecorder::class, ['doses' => [array_key_first($doses) => '1']]);
+    $this->assertNotNull(current(\Drupal::service(Reminders::class)->doses())['given']);
+  }
+
+  /**
+   * Feed that has run out isn't enough for about 0 days.
+   */
+  public function testFeedRanOut(): void {
+    $this->config('farm_waterfowl.settings')
+      ->set('feed_groups', [['flocks' => [(int) $this->ducks->id()], 'unit' => 'lb']])
+      ->save();
+    $key = array_key_first(\Drupal::service(FeedGroups::class)->load());
+    $this->save(PurchaseRecorder::class, ['bought' => ['feed1' => ['feed' => 'Waterfowl', 'bags' => '1', 'size' => '50', 'cost' => '20']]], 11);
+    foreach (range(10, 1) as $days) {
+      $this->save(RoundRecorder::class, ['feed' => [$key => [['amount' => '5', 'type' => 'Waterfowl']]]], $days);
+    }
+    $titles = $this->titles(\Drupal::service(Reminders::class)->build());
+    $this->assertContains('Feed runs low? Waterfowl is about finished', $titles, implode('; ', $titles));
   }
 
 }

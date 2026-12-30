@@ -175,4 +175,17 @@ class SmallStepsTest extends WaterfowlTestBase {
     $this->assertSame([(int) $id => 40.0], $reports->headCounts($now - 9 * 86400, $now));
   }
 
+  /**
+   * A price for a breed that was renamed doesn't become one for any breed.
+   */
+  public function testPriceOfRemovedBreed(): void {
+    $this->config('farm_waterfowl.settings')->set('prices', [
+      ['kind' => 'young', 'breed' => 'Old name', 'weeks' => 0, 'price' => '25', 'per' => 1],
+    ])->save();
+    $form = \Drupal::formBuilder()->getForm(WaterfowlSettingsForm::class);
+    $this->assertSame('Old name', $form['prices'][0]['breed']['#default_value']);
+    $this->assertArrayHasKey('Old name', $form['prices'][0]['breed']['#options']);
+    $this->assertArrayNotHasKey('Old name', $form['prices'][1]['breed']['#options']);
+  }
+
 }
