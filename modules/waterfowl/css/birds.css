@@ -130,6 +130,16 @@
   margin-block: 0.5rem;
 }
 
+/* The theme sets how these are shown, which would win over the attribute. */
+.daily-round :is(.move__young, .move__home, .move__bring, .move__all, .form-item, fieldset)[hidden] {
+  display: none;
+}
+
+.move__all {
+  min-height: 3rem;
+  margin: 0.5rem 0;
+}
+
 /* The cost has the most digits. */
 .purchases__amounts {
   grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 3fr);

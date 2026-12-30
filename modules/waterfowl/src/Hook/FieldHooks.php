@@ -8,6 +8,7 @@ use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\farm_field\FarmFieldFactoryInterface;
+use Drupal\farm_waterfowl\Places;
 
 /**
  * Field hook implementations for farm_waterfowl.
@@ -23,13 +24,30 @@ class FieldHooks {
   /**
    * Implements hook_farm_entity_bundle_field_info().
    *
-   * These fields decide what is under hold. They show on a medical log, but can
-   * only be changed on the Medicine form, which asks for a reason and keeps the
-   * dates valid. The dates are text such as 2027-01-02, because a hold is about
-   * days and not times.
+   * A flock can have a home.
+   *
+   * The other fields decide what is under hold. They show on a medical log, but
+   * can only be changed on the Medicine form, which asks for a reason and keeps
+   * the dates valid. The dates are text such as 2027-01-02, because a hold is
+   * about days and not times.
    */
   #[Hook('farm_entity_bundle_field_info')]
   public function farmEntityBundleFieldInfo(EntityTypeInterface $entity_type, string $bundle): array {
+    if ($entity_type->id() === 'asset' && $bundle === 'group') {
+      $home = $this->farmFieldFactory->bundleFieldDefinition([
+        'type' => 'entity_reference',
+        'label' => $this->t('Home'),
+        'description' => $this->t('The place where this flock lives, such as a pen.'),
+        'target_type' => 'asset',
+        'weight' => ['form' => 40, 'view' => -25],
+      ]);
+      // Only places can be picked, as for the location of a log.
+      $home->setSetting('handler', 'views');
+      $home->setSetting('handler_settings', [
+        'view' => ['view_name' => 'farm_location_reference', 'display_name' => 'entity_reference'],
+      ]);
+      return [Places::HOME => $home];
+    }
     if ($entity_type->id() !== 'log' || $bundle !== 'medical') {
       return [];
     }

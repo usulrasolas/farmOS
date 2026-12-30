@@ -253,9 +253,11 @@ abstract class RecorderBase {
    *   The name of the log.
    * @param \Drupal\quantity\Entity\QuantityInterface[] $quantities
    *   Quantities to add.
+   * @param array $values
+   *   Other values of the log, such as the place.
    */
-  protected function createStageLog(AssetInterface $young, string $stage, ?AssetInterface $flock, int $timestamp, string $name, array $quantities = []): LogInterface {
-    return $this->createLog([
+  protected function createStageLog(AssetInterface $young, string $stage, ?AssetInterface $flock, int $timestamp, string $name, array $quantities = [], array $values = []): LogInterface {
+    return $this->createLog($values + [
       'type' => 'incubation',
       'incubation_step' => $stage,
       'name' => $this->trimString($name, 255),
