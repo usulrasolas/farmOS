@@ -10,6 +10,7 @@ use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\MedicineRecorder;
 use Drupal\farm_waterfowl\MoveRecorder;
+use Drupal\farm_waterfowl\PurchaseRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\log\Entity\LogInterface;
@@ -28,6 +29,7 @@ class RoundController extends ControllerBase {
     protected MedicineRecorder $medicineRecorder,
     protected SaleRecorder $saleRecorder,
     protected MoveRecorder $moveRecorder,
+    protected PurchaseRecorder $purchaseRecorder,
   ) {}
 
   /**
@@ -70,6 +72,13 @@ class RoundController extends ControllerBase {
    */
   public function saveMove(Request $request): JsonResponse {
     return $this->receive($request, $this->moveRecorder->record(...));
+  }
+
+  /**
+   * Save the purchases in the request body.
+   */
+  public function savePurchases(Request $request): JsonResponse {
+    return $this->receive($request, $this->purchaseRecorder->record(...));
   }
 
   /**

@@ -180,6 +180,19 @@ function farm_waterfowl_post_update_sales() {
 }
 
 /**
+ * Install what purchases need.
+ */
+function farm_waterfowl_post_update_purchases() {
+  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+  $storage = \Drupal::entityTypeManager()->getStorage('log_type');
+  $values = Yaml::decode((string) file_get_contents("$path/log.type.waterfowl_purchase.yml"));
+  if (!$storage->load($values['id'])) {
+    $storage->create($values)->save();
+    \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition('log'), ['farm_waterfowl']);
+  }
+}
+
+/**
  * Install what moving flocks and birds needs.
  */
 function farm_waterfowl_post_update_flock_homes() {

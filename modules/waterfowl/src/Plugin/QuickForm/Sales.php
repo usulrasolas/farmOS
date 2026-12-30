@@ -259,28 +259,6 @@ class Sales extends QuickFormBase {
   }
 
   /**
-   * Build a box for a price.
-   */
-  protected function priceField(array $parents): array {
-    $field = $this->numberField($this->t('Price for all, $'), $parents);
-    $field['#attributes']['inputmode'] = 'decimal';
-    return $field;
-  }
-
-  /**
-   * Build a box for text.
-   */
-  protected function textField(TranslatableMarkup $title, array $parents, int $max): array {
-    return [
-      '#type' => 'textfield',
-      '#title' => $title,
-      '#maxlength' => $max,
-      '#attributes' => ['autocomplete' => 'off'],
-      '#parents' => $parents,
-    ];
-  }
-
-  /**
    * Build the fields that tell which eggs were sold.
    */
   protected function laidFields(array $parents, array $flocks): array {

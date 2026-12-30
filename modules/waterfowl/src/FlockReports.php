@@ -230,6 +230,36 @@ class FlockReports {
   }
 
   /**
+   * Add up what was bought.
+   *
+   * @return array
+   *   Two lists. "feed" has arrays keyed by feed, with the keys cents and
+   *   weight in pounds. "supplies" has the cents by kind, in the order of the
+   *   kinds.
+   */
+  public function spending(int $from, int $to): array {
+    $feeds = [];
+    $supplies = [];
+    foreach ($this->logs(Purchases::TYPE, NULL, $from, $to) as $log) {
+      $amounts = Purchases::amounts($log);
+      // Whole cents, so that adding them up is exact.
+      $cents = (int) round(100 * (float) ($amounts[Purchases::COST] ?? 0));
+      $kind = (string) $log->get('purchase_kind')->value;
+      if ($kind === 'feed') {
+        $feed = (string) $log->get('purchase_item')->value;
+        $feeds[$feed] ??= ['cents' => 0, 'weight' => 0.0];
+        $feeds[$feed]['cents'] += $cents;
+        $feeds[$feed]['weight'] += (float) ($amounts[Purchases::WEIGHT] ?? 0);
+      }
+      else {
+        $supplies[$kind] = ($supplies[$kind] ?? 0) + $cents;
+      }
+    }
+    ksort($feeds);
+    return ['feed' => $feeds, 'supplies' => array_replace(array_intersect_key(Purchases::kinds(), $supplies), $supplies)];
+  }
+
+  /**
    * Load done logs that the user may see, with one of some quantity labels.
    *
    * @return \Drupal\log\Entity\LogInterface[]

@@ -11,7 +11,6 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
-use Drupal\fraction\Fraction;
 use Drupal\log\Entity\LogInterface;
 use Drupal\quantity\Entity\QuantityInterface;
 
@@ -571,18 +570,6 @@ class BirdRecorder extends RecorderBase {
   }
 
   /**
-   * Read some text.
-   */
-  protected function text(array $values, string $key, int $max = 5000): string {
-    $text = $values[$key] ?? '';
-    $text = is_string($text) ? trim($text) : '';
-    if (mb_strlen($text) > $max) {
-      $this->refuse($this->t('“@text…” is too long.', ['@text' => mb_substr($text, 0, 20)]));
-    }
-    return $text;
-  }
-
-  /**
    * Refuse to sell something on hold, unless the user says why.
    *
    * @param \Drupal\Core\StringTranslation\TranslatableMarkup[] $held
@@ -617,14 +604,7 @@ class BirdRecorder extends RecorderBase {
     $buyer = $sale['buyer'] ?? '';
     $price = $sale['price'] ?? NULL;
     if ($price !== NULL) {
-      $fraction = Fraction::createFromDecimal($price);
-      $values['quantity'][] = $this->createQuantity([
-        'type' => 'standard',
-        'measure' => 'value',
-        'label' => Sales::PRICE,
-        'value' => ['numerator' => $fraction->getNumerator(), 'denominator' => $fraction->getDenominator()],
-        'units' => Sales::CURRENCY,
-      ]);
+      $values['quantity'][] = $this->moneyQuantity(Sales::PRICE, $price);
     }
     $promise = $sale['promise'] ?? NULL;
     $notes = array_filter([
