@@ -40,7 +40,7 @@ class RoundController extends ControllerBase {
    * The answer also has what was saved today, for a page that stays open.
    */
   public function save(Request $request): JsonResponse {
-    return $this->receive($request, $this->recorder->record(...), fn () => ['today' => (object) $this->summary->today()]);
+    return $this->receive($request, $this->recorder->record(...), fn () => ['today' => (object) ($this->summary->today() + $this->summary->averages())]);
   }
 
   /**

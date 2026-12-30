@@ -228,19 +228,40 @@ says what happened to it.
 A flock has B banded birds and U birds without bands, so R = B + U. Banding k that
 were counted gives (B + k) + (U − k), so R stays the same.
 
+### Running average of head counts
+
+A flock can be counted any number of times a day, by anyone. Every count is a log of
+its own, with its time and the person who was logged in. The daily round and the
+flock reports show their running average.
+
+With R birds on record now, and n counts c that were made when r birds were on record:
+
+- Average = R + Σ(c − r) ÷ n
+
+A sale of 10 birds lowers R and not c − r, so older counts stay right. For example,
+52 on record and counts of 50 and 51, then 10 are sold and the next count is 39. The
+average is 42 + (−2 − 1 − 3) ÷ 3 = 40. This is one of the tests. Without any birds on
+record it is the plain average of the counts.
+
+It has the counts of the last 5 days, which can be changed at
+`/farm/settings/waterfowl`, and at most the last 50. It starts over when the number
+of birds is entered on the Flocks form. The lowest and highest count are shown with
+it. Birds are missed more often than counted twice, and averaging doesn't take that
+away, so the true number is often nearer to the highest.
+
 ### When a band check is suggested
 
-A daily count c is compared with R at the time of that count, so a sale after it
-doesn't matter. With the last n counts since the last check (at most 3, not older
-than 14 days), and M birds that check didn't find:
+The same counts are used, but only the ones after the last check. With M birds that
+the check didn't find:
 
-- d = average of (R − c) − M
-- A check is suggested when |d| > 2σ ÷ √n
+- d = average of (r − c) − M
+- A check is suggested when |d| > 2σ ÷ √m, where m is n or 3, whichever is less
 
 σ is how far a single count is usually off, which is 2 birds until you change it in
 the settings. For example, 60 birds and counts of 58, 56 and 57 give d = 3, which
 is more than 2 × 2 ÷ √3 = 2.3. A single count of 57 also gives 3, but its limit is
-4. Both are tests. This assumes that counts are off evenly in both directions.
+4. Both are tests. More counts than 3 don't make the limit smaller, because missed
+birds would then suggest a check all the time.
 
 ## Moving flocks and birds
 
@@ -475,7 +496,7 @@ entering it once makes the average three times too high.
 | Eggs | Table, hatching and cracked eggs in done harvest logs. Eggs of a pair count for the flock that the pair is in now |
 | Feed | Done input logs, by the set of flocks that ate together. Units are kept apart |
 | Birds on record | Birds with a band + head counts of young without bands, now |
-| Last count | The last estimate from a daily round. It is only shown, and never added up |
+| Average count | The running average of the counts from daily rounds, with how many there are and the lowest and highest. Without a recent count it is the last one. It is only shown, and never added up |
 | Died, Missing | What was entered on the Birds form or a band check. For a banded bird, only if nothing happened to it since, so a bird that came back isn't a loss |
 | Hatches | Batches whose hatch finished in the period, with the same rates as Hatch results |
 | Sales | Done sales. Promises count when they are handed over. Income is what was entered, without costs. Birds that were sold before the Sales form existed have no sale log, so they aren't in it |

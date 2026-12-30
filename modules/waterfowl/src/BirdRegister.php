@@ -36,10 +36,10 @@ class BirdRegister {
   public const string COUNT = 'flocks';
 
   /**
-   * How many of the latest daily counts are compared, and how old they can be.
+   * The most daily counts that are averaged, and how old they can be.
    */
-  protected const int COUNTS = 3;
-  protected const int COUNT_DAYS = 14;
+  protected const int COUNTS = 50;
+  protected const int COUNT_DAYS = 5;
 
   /**
    * The colors that are metal bands.
@@ -64,7 +64,9 @@ class BirdRegister {
    * Get a setting that is a number.
    */
   public function setting(string $key): int {
-    return (int) $this->configFactory->get('farm_waterfowl.settings')->get($key);
+    $value = $this->configFactory->get('farm_waterfowl.settings')->get($key);
+    // A site that wasn't updated yet doesn't have this one.
+    return (int) ($value ?? ($key === 'count_days' ? self::COUNT_DAYS : 0));
   }
 
   /**
@@ -473,11 +475,102 @@ class BirdRegister {
   }
 
   /**
-   * Compare the latest daily counts with the records.
+   * Load the recent daily counts of a flock, by anyone and at any time of day.
    *
-   * Each count is compared with what was on record at that time, so that birds
-   * sold or added since then don't matter. Only counts after the last band
-   * check are used, and after the number of birds was last entered.
+   * Each count c is kept with R, the birds that were on record at that time.
+   * Birds that were sold or added since then change R and not the difference.
+   * Counts from before the number of birds was entered don't count.
+   *
+   * @return array
+   *   Arrays with the keys time, count and recorded, newest first.
+   */
+  public function counts(AssetInterface $flock, int $now): array {
+    $since = $now - $this->setting('count_days') * 86400;
+    foreach ($this->flockLogs($flock, self::COUNT, $since, $now, 1) as $log) {
+      $since = (int) $log->get('timestamp')->value;
+    }
+    $has_birds = (bool) array_sum($this->total($flock, $now, $now));
+    $changes = $this->changeTimes($since, $now);
+    // The birds on record, by how many changes there were since then.
+    $recorded_at = [];
+    $counts = [];
+    foreach ($this->flockLogs($flock, 'daily_round', $since, $now) as $log) {
+      foreach ($log->get('quantity')->referencedEntities() as $quantity) {
+        if ($quantity->get('label')->value !== RoundRecorder::COUNT) {
+          continue;
+        }
+        $time = (int) $log->get('timestamp')->value;
+        $later = count(array_filter($changes, fn (int $change) => $change > $time));
+        $recorded = $recorded_at[$later] ??= array_sum($this->total($flock, $time, $now));
+        // Birds that weren't entered yet say nothing about missing birds.
+        if ($recorded || !$has_birds) {
+          $counts[] = ['time' => $time, 'count' => (int) $quantity->get('value')->decimal, 'recorded' => $recorded];
+        }
+        if (count($counts) === self::COUNTS) {
+          return $counts;
+        }
+      }
+    }
+    return $counts;
+  }
+
+  /**
+   * Get when flocks or head counts changed, so that totals are worked out once.
+   *
+   * @return int[]
+   *   The times.
+   */
+  protected function changeTimes(int $after, int $now): array {
+    $storage = $this->entityTypeManager->getStorage('log');
+    $query = $storage->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('status', 'done')
+      ->condition('timestamp', $after, '>')
+      ->condition('timestamp', $now, '<=');
+    $query->condition($query->orConditionGroup()
+      ->condition('is_group_assignment', 1)
+      ->exists('quantity.entity.inventory_adjustment'));
+    return array_map(fn (LogInterface $log) => (int) $log->get('timestamp')->value, array_values($storage->loadMultiple($query->execute())));
+  }
+
+  /**
+   * Get the running average of the daily counts of a flock.
+   *
+   * With R birds on record now, and n counts c that were made when r birds were
+   * on record, the average is R + Σ(c − r) ÷ n. Without any birds on record it
+   * is the plain average.
+   *
+   * @return array|null
+   *   An array with the keys average, low, high (the lowest and highest count,
+   *   as if it was made now), counts (how many) and recorded, or NULL if there
+   *   are no recent counts.
+   */
+  public function average(AssetInterface $flock, int $now): ?array {
+    return $this->averageOf($this->counts($flock, $now), $flock, $now);
+  }
+
+  /**
+   * Average some counts from counts().
+   */
+  protected function averageOf(array $counts, AssetInterface $flock, int $now): ?array {
+    if (!$counts) {
+      return NULL;
+    }
+    $recorded = array_sum($this->total($flock, $now, $now));
+    $counted = array_map(fn (array $count) => max(0, $recorded + $count['count'] - $count['recorded']), $counts);
+    return [
+      'average' => array_sum($counted) / count($counted),
+      'low' => min($counted),
+      'high' => max($counted),
+      'counts' => count($counted),
+      'recorded' => $recorded,
+    ];
+  }
+
+  /**
+   * Compare the running average of the daily counts with the records.
+   *
+   * Only counts after the last band check are used.
    *
    * @return array|null
    *   An array with the keys short (birds the counts are short on average,
@@ -490,30 +583,14 @@ class BirdRegister {
       return NULL;
     }
     $check = $this->lastCheck($flock, $now);
-    $since = max($now - self::COUNT_DAYS * 86400, $check ? (int) $check->get('timestamp')->value : 0);
-    foreach ($this->flockLogs($flock, self::COUNT, $since, $now, 1) as $log) {
-      $since = (int) $log->get('timestamp')->value;
-    }
-    $counts = [];
-    $differences = [];
-    foreach ($this->flockLogs($flock, 'daily_round', $since, $now) as $log) {
-      foreach ($log->get('quantity')->referencedEntities() as $quantity) {
-        if ($quantity->get('label')->value === RoundRecorder::COUNT && count($counts) < self::COUNTS) {
-          $count = (int) $quantity->get('value')->decimal;
-          $recorded = array_sum($this->total($flock, (int) $log->get('timestamp')->value, $now));
-          // Birds that weren't entered yet say nothing about missing birds.
-          if ($recorded) {
-            $counts[] = $count;
-            $differences[] = $recorded - $count;
-          }
-        }
-      }
-    }
+    $since = $check ? (int) $check->get('timestamp')->value : 0;
+    $counts = array_filter($this->counts($flock, $now), fn (array $count) => $count['time'] > $since);
+    $differences = array_map(fn (array $count) => $count['recorded'] - $count['count'], $counts);
     $missing = $check ? count($this->missing($flock, $check, $now)) : 0;
     $short = CountMath::shortfall($differences, $missing, $this->setting('count_error'));
     return $short === NULL ? NULL : [
       'short' => $short,
-      'counted' => array_sum($counts) / count($counts),
+      'counted' => $this->averageOf($counts, $flock, $now)['average'],
       'counts' => count($counts),
     ];
   }
