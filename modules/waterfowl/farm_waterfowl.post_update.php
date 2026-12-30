@@ -144,3 +144,18 @@ function farm_waterfowl_post_update_split_band_colors() {
   }
   return $repeated ? 'These birds have the same band, so change one of each: ' . implode('; ', $repeated) : NULL;
 }
+
+/**
+ * Install what medicine and holds need.
+ */
+function farm_waterfowl_post_update_medicine() {
+  \Drupal::service('module_installer')->install(['farm_medical']);
+  $fields = \Drupal::service('entity_field.manager');
+  $fields->clearCachedFieldDefinitions();
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  foreach ($fields->getFieldStorageDefinitions('log') as $name => $definition) {
+    if (str_starts_with($name, 'hold_') && !$manager->getFieldStorageDefinition($name, 'log')) {
+      $manager->installFieldStorageDefinition($name, 'log', 'farm_waterfowl', $definition);
+    }
+  }
+}

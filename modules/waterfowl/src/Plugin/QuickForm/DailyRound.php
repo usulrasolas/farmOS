@@ -18,6 +18,7 @@ use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
+use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
@@ -55,6 +56,7 @@ class DailyRound extends QuickFormBase {
     protected AssetLocationInterface $assetLocation,
     protected UuidInterface $uuid,
     protected BirdRegister $register,
+    protected Holds $holds,
     protected TimeInterface $time,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
@@ -84,6 +86,13 @@ class DailyRound extends QuickFormBase {
       '#type' => 'hidden',
       '#default_value' => $this->uuid->generate(),
     ];
+    if ($holds = $this->holdLines()) {
+      $form['holds'] = [
+        '#theme' => 'item_list',
+        '#items' => $holds,
+        '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
+      ];
+    }
     if ($reminders = $this->reminders($flocks)) {
       $form['reminders'] = [
         '#theme' => 'item_list',
@@ -163,6 +172,25 @@ class DailyRound extends QuickFormBase {
         '#parents' => ['feed', $key, $row, 'type'],
       ],
     ];
+  }
+
+  /**
+   * List the eggs and birds that can't be sold because of a medicine.
+   *
+   * Everybody who does a round sees them. The link is only for those who may
+   * open the form.
+   */
+  protected function holdLines(): array {
+    $lines = [];
+    $url = Url::fromUserInput('/quick/medicine');
+    $link = $url->access($this->currentUser);
+    foreach ($this->holds->current() as $treatment) {
+      foreach ($this->holds->describe($treatment) as $line) {
+        $text = $this->t('@line (@product)', ['@line' => $line, '@product' => $treatment['product']]);
+        $lines[] = $link ? ['#type' => 'link', '#title' => $text, '#url' => $url] : ['#markup' => $text];
+      }
+    }
+    return $lines;
   }
 
   /**

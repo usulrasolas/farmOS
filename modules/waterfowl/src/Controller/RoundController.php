@@ -8,6 +8,7 @@ use Drupal\Core\Controller\ControllerBase;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
+use Drupal\farm_waterfowl\MedicineRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\log\Entity\LogInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,6 +23,7 @@ class RoundController extends ControllerBase {
     protected RoundRecorder $recorder,
     protected IncubationRecorder $incubationRecorder,
     protected BirdRecorder $birdRecorder,
+    protected MedicineRecorder $medicineRecorder,
   ) {}
 
   /**
@@ -43,6 +45,13 @@ class RoundController extends ControllerBase {
    */
   public function saveBirds(Request $request): JsonResponse {
     return $this->receive($request, $this->birdRecorder->record(...));
+  }
+
+  /**
+   * Save the medicine entry in the request body.
+   */
+  public function saveMedicine(Request $request): JsonResponse {
+    return $this->receive($request, $this->medicineRecorder->record(...));
   }
 
   /**

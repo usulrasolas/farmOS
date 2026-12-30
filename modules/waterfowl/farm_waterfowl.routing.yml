@@ -25,6 +25,15 @@ farm_waterfowl.birds:
     _permission: 'access asset collection,create animal asset,create observation log,create incubation log'
     _csrf_request_header_token: 'TRUE'
 
+farm_waterfowl.medicine:
+  path: '/farm/waterfowl/medicine'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\RoundController::saveMedicine'
+  methods: [POST]
+  requirements:
+    _permission: 'access asset collection,create medical log'
+    _csrf_request_header_token: 'TRUE'
+
 farm_waterfowl.hatches:
   path: '/farm/waterfowl/hatches'
   defaults:
