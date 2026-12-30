@@ -47,6 +47,7 @@ class Sales {
     protected TimeInterface $time,
     protected Holds $holds,
     protected BirdRegister $register,
+    public readonly WaitingList $waitingList,
   ) {}
 
   /**
@@ -143,11 +144,23 @@ class Sales {
         'log' => $log,
         'holds' => self::isEggs($log)
           ? $this->eggHolds($this->oldest($today), $today, reset($assets) ?: NULL)
-          : $this->birdHolds($assets, $today),
+          : $this->promisedBirdHolds($assets, $today),
         'gone' => self::isEggs($log) ? [] : $this->gone($log, $assets, $left),
       ];
     }
     return $promised;
+  }
+
+  /**
+   * Say which holds cover promised birds. What hasn't hatched has none.
+   */
+  protected function promisedBirdHolds(array $assets, string $day): array {
+    $batch = reset($assets);
+    if ($batch && $batch->bundle() === 'egg_batch') {
+      $young = array_column($this->waitingList->young($batch), 'young');
+      return $young ? $this->birdHolds($young, $day) : [];
+    }
+    return $this->birdHolds($assets, $day);
   }
 
   /**
@@ -157,7 +170,7 @@ class Sales {
    *   The promise.
    * @param \Drupal\asset\Entity\AssetInterface[] $birds
    *   The banded birds, or the young that a number was promised of.
-   * @param int[] $left
+   * @param array $left
    *   How many are left by asset ID, which this promise is taken off.
    *
    * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
@@ -166,6 +179,18 @@ class Sales {
   protected function gone(LogInterface $log, array $birds, array &$left): array {
     $lines = [];
     foreach ($birds as $bird) {
+      if ($bird->bundle() === 'egg_batch') {
+        $key = "batch:{$bird->id()}";
+        [$have, $hatched] = $this->waitingList->available($bird);
+        $left[$key] = ($left[$key] ?? $have) - self::amounts($log)[0];
+        if ($left[$key] < 0) {
+          $values = ['@promised' => $have - $left[$key], '@number' => $have, '@batch' => $bird->label()];
+          $lines[] = $hatched
+            ? $this->t('Not enough left: there are @number of @batch, for all promises together', $values)
+            : $this->t('@promised are promised for all buyers together, and only @number can be counted on', $values);
+        }
+        continue;
+      }
       // A flock without a head count can't run out.
       if ($bird->bundle() !== 'animal') {
         continue;

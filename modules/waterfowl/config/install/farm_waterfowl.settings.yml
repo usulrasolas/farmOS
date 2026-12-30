@@ -18,6 +18,7 @@ breeds:
   - { name: 'Toulouse goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
   - { name: 'Dewlap Toulouse goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
 incubators: { }
+prices: { }
 # Colors to pick from when entering bands. The last three are metal bands.
 band_colors:
   - Red
@@ -46,3 +47,5 @@ count_days: 5
 count_error: 2
 # Eggs older than this many days are never sold.
 egg_keep_days: 45
+# The order of the flocks, as asset IDs. Flocks that aren't in it come last.
+flock_order: []

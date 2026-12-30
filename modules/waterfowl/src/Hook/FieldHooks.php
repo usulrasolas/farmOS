@@ -8,6 +8,7 @@ use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\farm_field\FarmFieldFactoryInterface;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\Places;
 
 /**
@@ -24,7 +25,7 @@ class FieldHooks {
   /**
    * Implements hook_farm_entity_bundle_field_info().
    *
-   * A flock can have a home.
+   * A flock can have a home, and a loss can have a cause.
    *
    * The other fields decide what is under hold. They show on a medical log, but
    * can only be changed on the Medicine form, which asks for a reason and keeps
@@ -47,6 +48,16 @@ class FieldHooks {
         'view' => ['view_name' => 'farm_location_reference', 'display_name' => 'entity_reference'],
       ]);
       return [Places::HOME => $home];
+    }
+    if ($entity_type->id() === 'log' && $bundle === 'observation') {
+      return [
+        BirdRecorder::CAUSE => $this->farmFieldFactory->bundleFieldDefinition([
+          'type' => 'list_string',
+          'label' => $this->t('Cause of the loss'),
+          'allowed_values' => BirdRecorder::causes(),
+          'weight' => ['form' => 45, 'view' => 45],
+        ]),
+      ];
     }
     if ($entity_type->id() !== 'log' || $bundle !== 'medical') {
       return [];

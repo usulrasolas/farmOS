@@ -14,6 +14,7 @@ use Drupal\Core\Url;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
+use Drupal\farm_waterfowl\PriceList;
 
 /**
  * Settings for the daily round, incubation and banding.
@@ -54,6 +55,29 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       }
     }
 
+    if (count($flocks) > 1) {
+      $form['flock_order'] = [
+        '#type' => 'table',
+        '#caption' => $this->t('Order of the flocks on the daily round and in lists. Drag the one you do first to the top. A flock that is inside another one stays with it.'),
+        '#header' => [$this->t('Flock'), $this->t('Position')],
+        '#tabledrag' => [['action' => 'order', 'relationship' => 'sibling', 'group' => 'flock-position']],
+      ];
+      foreach (array_keys($flocks) as $position => $id) {
+        $form['flock_order'][$id] = [
+          '#attributes' => ['class' => ['draggable']],
+          '#weight' => $position,
+          'name' => ['#markup' => $flocks[$id]],
+          'weight' => [
+            '#type' => 'weight',
+            '#title' => $this->t('Position of @flock', ['@flock' => Html::decodeEntities($flocks[$id])]),
+            '#title_display' => 'invisible',
+            '#delta' => max(10, count($flocks)),
+            '#default_value' => $position,
+            '#attributes' => ['class' => ['flock-position']],
+          ],
+        ];
+      }
+    }
     $form['feeds'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Feeds'),
@@ -136,6 +160,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
         '#max' => 60,
       ];
     }
+    $form['prices'] = $this->priceTable();
     $form['incubators'] = [
       '#type' => 'checkboxes',
       '#title' => $this->t('Incubators'),
@@ -177,6 +202,84 @@ class WaterfowlSettingsForm extends ConfigFormBase {
     $form['count_error']['#description'] = $this->t('The larger this is, the more the daily counts must differ from the records before a band check is suggested.');
     $form['egg_keep_days']['#description'] = $this->t('An egg that was laid during a medicine hold stays on hold. A sale is checked against the holds of this many days back, unless you enter when the eggs were laid. Too low a number can miss old eggs.');
     return parent::buildForm($form, $form_state);
+  }
+
+  /**
+   * Build the table with the prices.
+   */
+  protected function priceTable(): array {
+    $breeds = array_column($this->config('farm_waterfowl.settings')->get('breeds') ?? [], 'name');
+    $table = [
+      '#type' => 'table',
+      '#attributes' => ['class' => ['waterfowl-breeds']],
+      '#caption' => $this->t('Price list. The Sales form fills in the total from it, and you can still change that. A price for a breed goes before one without, and the oldest age that a bird has reached counts. To remove a price, blank it.'),
+      '#header' => [$this->t('What'), $this->t('Breed'), $this->t('From week'), $this->t('Price, $'), $this->t('For how many')],
+    ];
+    foreach ([...$this->config('farm_waterfowl.settings')->get('prices') ?? [], NULL, NULL, NULL] as $delta => $price) {
+      $table[$delta] = [
+        'kind' => [
+          '#type' => 'select',
+          '#title' => $this->t('What the price is for'),
+          '#title_display' => 'invisible',
+          '#options' => PriceList::kinds(),
+          '#empty_option' => '–',
+          '#default_value' => $price['kind'] ?? '',
+        ],
+        'breed' => [
+          '#type' => 'select',
+          '#title' => $this->t('Breed'),
+          '#title_display' => 'invisible',
+          '#options' => array_combine($breeds, $breeds),
+          '#empty_option' => $this->t('Any'),
+          '#default_value' => in_array($price['breed'] ?? '', $breeds, TRUE) ? $price['breed'] : '',
+        ],
+        'weeks' => [
+          '#type' => 'number',
+          '#title' => $this->t('From which age, in weeks'),
+          '#title_display' => 'invisible',
+          '#default_value' => $price['weeks'] ?? '',
+          '#min' => 0,
+          '#max' => 520,
+        ],
+        'price' => [
+          '#type' => 'textfield',
+          '#title' => $this->t('Price in dollars'),
+          '#title_display' => 'invisible',
+          '#default_value' => $price['price'] ?? '',
+          '#size' => 8,
+          '#maxlength' => 10,
+          '#attributes' => ['inputmode' => 'decimal'],
+        ],
+        'per' => [
+          '#type' => 'number',
+          '#title' => $this->t('For how many, such as 12'),
+          '#title_display' => 'invisible',
+          '#default_value' => $price['per'] ?? '',
+          '#min' => 1,
+          '#max' => 1000,
+        ],
+      ];
+    }
+    return $table;
+  }
+
+  /**
+   * Get the submitted prices, without the blank ones.
+   */
+  protected function submittedPrices(FormStateInterface $form_state): array {
+    $prices = [];
+    foreach ($form_state->getValue('prices') ?: [] as $delta => $row) {
+      if (trim((string) $row['price']) !== '') {
+        $prices[$delta] = [
+          'kind' => (string) $row['kind'],
+          'breed' => (string) $row['breed'],
+          'weeks' => (int) $row['weeks'],
+          'price' => trim((string) $row['price']),
+          'per' => max(1, (int) $row['per']),
+        ];
+      }
+    }
+    return $prices;
   }
 
   /**
@@ -266,6 +369,20 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       }
       $seen[$same] = TRUE;
     }
+    $seen = [];
+    foreach ($this->submittedPrices($form_state) as $delta => $price) {
+      $same = json_encode([$price['kind'], $price['breed'], $price['weeks']]);
+      if (!isset(PriceList::kinds()[$price['kind']])) {
+        $form_state->setErrorByName("prices][$delta][kind", $this->t('Choose what the price is for.'));
+      }
+      elseif (!preg_match('/^\d{1,5}(\.\d{1,2})?$/D', $price['price'])) {
+        $form_state->setErrorByName("prices][$delta][price", $this->t('A price must be a number such as 5 or 5.50.'));
+      }
+      elseif (isset($seen[$same])) {
+        $form_state->setErrorByName("prices][$delta][price", $this->t('This is on the price list twice.'));
+      }
+      $seen[$same] = TRUE;
+    }
     $names = [];
     foreach ($this->submittedBreeds($form_state) as $delta => $breed) {
       $name = mb_strtolower($breed['name']);
@@ -286,10 +403,14 @@ class WaterfowlSettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
+    $order = array_map(fn (array $row) => (int) $row['weight'], $form_state->getValue('flock_order') ?: []);
+    asort($order);
     $this->config('farm_waterfowl.settings')
+      ->set('flock_order', $order ? array_map(intval(...), array_keys($order)) : $this->config('farm_waterfowl.settings')->get('flock_order') ?? [])
       ->set('feeds', $this->submittedLines($form_state, 'feeds'))
       ->set('feed_groups', array_values($this->submittedGroups($form_state)))
       ->set('breeds', array_values($this->submittedBreeds($form_state)))
+      ->set('prices', array_values($this->submittedPrices($form_state)))
       ->set('incubators', array_map(intval(...), array_values(array_filter($form_state->getValue('incubators') ?: []))))
       ->set('band_colors', $this->submittedLines($form_state, 'band_colors'))
       ->set('band_weeks', (int) $form_state->getValue('band_weeks'))

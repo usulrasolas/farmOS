@@ -36,6 +36,14 @@ It doesn't change any other farmOS module.
    pen and tick that it is its home. Do this for each flock that has one.
 6. Open **Quick forms > Daily round** (`/quick/daily_round`).
 
+Only managers see sales, purchases, prices and the Sales and Spending parts of the
+reports. To let a worker see and enter them too, give that user the role **Sees sales
+and spending**. For everybody else those logs and their numbers are left out of every
+list and page. They can still say on the Birds form that a bird was sold, without a
+price. The quantities are recognized by their labels (Price, Cost, Sold, Table eggs
+sold, Hatching eggs sold, Feed bought, Bags and Items), so don't use these for other
+logs that workers should see.
+
 The daily round needs permission to create harvest and observation logs, and to see assets,
 logs and quantities. Feed boxes show only to users who may create input logs.
 Incubation needs permission to create incubation logs, egg batches and animals, and to update egg batches. The farmOS Worker and Manager roles have it.
@@ -61,10 +69,43 @@ a bird's own record.
 
 A death with a band takes the bird off record, with the same log that the Birds form
 makes. A number without its color counts only if exactly one bird in that flock has it,
-because taking the wrong bird off record is worse than an open problem. A death stays
-an open problem if there is no band, or if it doesn't point to one bird.
-With N birds dead and k of them found by their band, the open problem is for the other
-N − k. Record those on the Birds form when closing it.
+because taking the wrong bird off record is worse than an open problem.
+
+A death without a band comes off the flock's birds without bands, unless **No, only
+report it** is picked. With N birds dead (1 if the number is blank), k found by their
+band and u bands that weren't found, N − k − u have no band. If the flock has U birds
+without bands on record, d = min(N − k − u, U) come off. The other N − k − d stay an
+open problem. Record those on the Birds form when closing it. A flock whose number of
+birds was never entered has U = 0, so there the report is all that is saved.
+
+The cause of a death can be picked with one tap: predator, illness or injury. It is
+saved with the log, also on the Birds form. If nothing is picked it isn't known.
+
+### Another day
+
+**Yesterday**, or a date in the box beside it, saves the round for that day at noon.
+The Save button then says which day it is for, and after saving the form is back at
+today. A box that is left blank stays a gap for that day and is not a zero. A day more
+than a year ago is refused, because it is usually a slip in the year.
+
+### What was saved already
+
+Each flock says what was saved today, or on the day that is picked. Tap an entry to
+change its number or remove it. This needs a connection, because a change that is sent
+later could undo what somebody else did. What is removed stays on record as abandoned
+and counts nowhere. If a death is removed, its birds are back on record. The earlier
+number stays in the revisions of the log.
+
+The name of these logs has the number in it, such as "Eggs: Farm ducks, 24 table". If
+the number is changed, here or on the page of the log, the name follows. A name that
+somebody typed is left alone.
+
+### What is on top
+
+Eggs come first until noon, and feed after that. The order of the flocks is set under
+**Setup > Settings > Waterfowl**, and flocks that aren't in it come last by name. A flock
+with no birds on record and no entries for 14 days is folded to one line. That doesn't
+happen while no flock has its number of birds entered.
 
 Feed for flocks that eat together is known only as a total, so feed per dozen eggs
 can be worked out for the feeding group and not for one flock in it. Feed logs
@@ -72,6 +113,45 @@ don't reduce a feed inventory.
 
 If the feeds or the feeding groups change, a phone that still has the old page open can't
 save its feed amount under the new settings. The user is asked to enter it again.
+
+### To look after
+
+Medicines that go on, and sick birds that a round reported, have a card on top:
+
+- A medicine shows from the day after its first dose through its last dose. **Given
+  now** saves a log that it was given. It never changes how long anything is on hold.
+- A sick bird shows until it is **Better** or **Died**. **Treated** adds that to the
+  report and keeps it open. A bird that died comes off record, as for any other death.
+
+### Fewer eggs than usual
+
+This compares the last 3 entries of a flock with the entries of the 14 days before
+them. With m the average and s the standard deviation of those n entries, it reminds
+if the average of the last 3 is
+
+- below m − 2 × s × √(1/3 + 1/n), and
+- at least 1 egg a day below m.
+
+If nothing changed, chance alone gets there about once in 40 times. It needs 7
+entries before, and the last 3 within 5 days. Today doesn't count, as it isn't over.
+
+If a flock had eggs on 4 of the last 7 days and has no entry, the round asks about
+yesterday until noon, and the dashboard about today after noon. If you don't know a
+number any more, leave it blank. It then stays a gap and not a zero.
+
+### What is left
+
+Eggs start at a count, under **Count is really…** With C counted, and since then G
+gathered, S sold, I set and U used, there are C + G − S − I − U. Cracked eggs are left
+out. Count again when it is off.
+
+Feed starts at the first purchase of it, or at a count. With S lb fed on the R days
+that have an entry, out of E days since then, S × E ÷ R was fed. So a day that nobody
+entered is taken to be like the others. What is left, divided by S ÷ R, is how many
+days it lasts. At 5 days or less there is a reminder. It is as rough as the scale.
+
+Those who may not see sales and purchases get the same number of eggs. For feed they
+see the days, and not the pounds.
 
 ## Incubation
 
@@ -89,6 +169,7 @@ Every box is optional. A blank saves nothing, and a typed zero is saved as zero.
 | Clear, Stopped growing | The candling log, marked done. Entered with the move, they are saved on that log |
 | Moved to the hatcher | The move log, marked done |
 | Hatched | The hatch log, marked done, and one animal asset with a head count for the young, with the batch as its parent. The batch is archived |
+| They are in the brooder | On from the start. With a number hatched, a log that puts the young in the brooder. Switch it off if they stay in the incubator |
 | Hatched, with More may still hatch | The same, but the batch stays open for another count, which adds to the same animal asset |
 | Hatched under a parent | One animal asset with a head count, with the flock or pair as its parent if known, a hatch log, and a log that puts the young outside in that flock, or in the brooder |
 
@@ -114,11 +195,12 @@ then on. These are starting values, to replace with your own results:
 Neither source has a separate figure for call ducks or for Dewlap Toulouse. The
 **Days** column of the hatch results shows how long each batch really took.
 
-### Reminders of lockdown and the hatch
+### Reminders of candling, lockdown and the hatch
 
-They show on top of the daily round and on the dashboard. With L the date of the
-move to the hatcher, H the hatch date and E the days in the **Early** column:
+They show on top of the daily round and on the dashboard. With C the date of the
+candling, L the date of the move to the hatcher, H the hatch date and E the days in the **Early** column:
 
+- Candling shows from C until it is recorded, or until lockdown is a day away.
 - Lockdown shows from L − 1 until the move is recorded.
 - If E = 0, the hatch shows from H − 1 as one fixed day.
 - If E > 0, the hatch shows from H − E − 1 as a date to start watching from, which is
@@ -142,6 +224,27 @@ applies to eggs that are already set.
 | Geese | 2 | 28 | [Michigan State University](https://www.canr.msu.edu/uploads/234/43487/livestock/raising_waterfowl.pdf): 28 to 30 days for most geese |
 | Call ducks | 2 | 26 | [British Call Duck Club](http://www.britishcallduckclub.org.uk/Breedingcallducks.html): mark day 26 and day 28 |
 | Other ducks | 0 | One fixed day, 28 | The sources above |
+
+### Promising young before they hatch
+
+On **Sales**, young can be promised from a batch that is still in the incubator. It
+is always saved as a promise, for the hatch date if no other day is entered. Once
+the hatch is entered, **Handed over** takes them off the young that hatched.
+
+The batch's card says how many to expect. With n eggs left, and D of N eggs hatched
+in finished batches of the same breed, or in all if the breed had fewer than 30:
+
+- p = (D + 1) ÷ (N + 2)
+- Expected = n × p
+- Count on = n × p − 2 × √(n × p × (1 − p) × (1 + n ÷ N))
+
+If the batch was candled, N leaves out the clear eggs. For example, 79 of 98 give
+p = 0.8. Of 20 eggs, 16 are expected, and 16 − 2 × 1.96 = 12 can be counted on. This
+example is one of the tests. The formula takes each egg as independent of the
+others. A power cut hits all of them at once, so it isn't a guarantee.
+
+More can be promised than can be counted on. The promises that are due last then
+say so.
 
 ### Hatch rates
 
@@ -226,6 +329,9 @@ in the flock, and S the birds seen:
 - Present = E ∩ S
 - Not seen = E − S
 - Not on the list = S − E, such as a bird from another flock
+
+If most were seen, tick that all were, or enter only the bands you didn't see. S is
+then E without those.
 
 Each bird that wasn't seen stays on record, and stays on the list, until someone
 says what happened to it.
@@ -411,6 +517,15 @@ A price is for everything in that part of the sale, in US dollars. A buyer's nam
 optional, and nothing else about the buyer is asked. What was promised for today or
 earlier shows on the daily round. Selling eggs doesn't change an inventory of eggs.
 
+### Price list
+
+Prices are set at `/farm/settings/waterfowl`, for eggs, young and adult stock. Each can
+be for one breed and from an age on, and for one or for several, such as $5 for 12.
+The Sales form fills in number × price ÷ for how many, rounded to a cent. A total
+that you type is left alone. A price for the breed goes before one for any breed, and
+among those the one for the oldest age that the birds have reached counts. Adults and
+eggs are sold from a flock, so only a price without a breed is used for them.
+
 ### Selling something on hold
 
 A sale of something on hold is refused, with what is on hold and why. If it is sold
@@ -485,6 +600,42 @@ and the last one ends today. Anything on hold because of a medicine shows on top
 Nothing is stored for the reports. They are worked out from the logs each time, so
 correcting a log corrects the report. They rely on the quantity labels, so keep those
 when editing a log.
+
+### Eggs per 100 birds, and losses
+
+With e eggs a day and b birds, a flock lays 100 × e ÷ b eggs a day per 100 birds. b is
+the average of the head counts in the period, or the birds on record now if nobody
+counted. Drakes count as birds, so compare a flock with itself over time.
+
+Losses add up by month, by the flock and place the birds were in, and by cause. A
+cause that nobody entered counts as not known.
+
+### One bird, pairs and money
+
+- **Look up a band** is a box on the dashboard (`/farm/waterfowl/band`). `red 5` finds
+  that bird, and `5` finds every bird with that number, also one that is gone. It
+  shows the age, the parents, the flock, the place, what is on hold and the last 20
+  logs.
+- **Pair results** (`/farm/waterfowl/pairs`) has a row for each flock inside another
+  one, with the eggs, fertility and hatch of a calendar year. Eggs count in the year
+  they were gathered, and a batch in the year it was set.
+- **Money by month** (`/farm/waterfowl/money`) adds up what was entered on Sales and
+  Purchases. The file has one line for each of them, for a spreadsheet. Only those who
+  may see sales and spending can open it.
+
+### Pen codes
+
+`/farm/waterfowl/pen-codes` prints a QR code for each flock. Scanning it opens the
+daily round at that flock (`/quick/daily_round?flock=ID`). The browser draws the codes,
+so nothing goes to another site. Print them once phones can reach the site, with the
+address that the phones use, because the address is in the code. `js/vendor/qrcode.js`
+is qrcode-generator 2.0.4, MIT license, unchanged.
+
+### On a phone
+
+Up to 48rem wide, the dashboard leaves out the map, the tables with tasks and the
+totals. It lists what is late or comes up within 14 days instead, and each line opens
+the form where that is done. The last link shows everything.
 
 ### A missing day is not a zero
 

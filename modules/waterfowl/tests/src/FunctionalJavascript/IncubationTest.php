@@ -129,4 +129,28 @@ class IncubationTest extends FarmWebDriverTestBase {
     $this->assertSame('13', $page->findField('Clear')->getValue());
   }
 
+  /**
+   * What hatched goes to the brooder, unless that is switched off.
+   */
+  public function testBrooder(): void {
+    $this->setEggs('12', 28);
+    $this->waitForStatus('Set 12 eggs');
+    $this->assertSession()->waitForText('12 of 12 eggs left');
+    $page = $this->getSession()->getPage();
+    $this->assertTrue($page->findField('They are in the brooder')->isChecked());
+    // It is on from the start, so by itself there is nothing to keep.
+    $page->fillField('Clear', '1');
+    $page->fillField('Clear', '');
+    $this->getSession()->reload();
+    $this->assertTrue($page->findField('They are in the brooder')->isChecked());
+    $page->fillField('Hatched', '9');
+    $page->uncheckField('They are in the brooder');
+    $this->getSession()->reload();
+    $this->assertSame('9', $page->findField('Hatched')->getValue());
+    $this->assertFalse($page->findField('They are in the brooder')->isChecked());
+    $page->checkField('They are in the brooder');
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('In the brooder');
+  }
+
 }

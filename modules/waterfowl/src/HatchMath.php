@@ -16,6 +16,11 @@ namespace Drupal\farm_waterfowl;
 final class HatchMath {
 
   /**
+   * How many eggs it takes to go by their hatch rate.
+   */
+  protected const int ENOUGH = 30;
+
+  /**
    * Work out the rates of some batches taken together.
    *
    * The counts are added up before dividing. That weights every egg equally,
@@ -41,6 +46,39 @@ final class HatchMath {
       'fertility' => self::ratio($fertile, $candled_eggs),
       'of_fertile' => self::ratio(array_sum(array_column($candled, 'hatched')), $fertile),
       'of_set' => self::ratio(array_sum(array_column($batches, 'hatched')), array_sum(array_column($batches, 'eggs'))),
+    ];
+  }
+
+  /**
+   * Say how many of some eggs may hatch.
+   *
+   * With D of N eggs hatched before, p = (D + 1) ÷ (N + 2), which keeps a
+   * perfect record from promising a perfect hatch. Of n eggs, np are expected.
+   * The number that hatches differs from that by about √(np(1 − p)(1 + n/N)),
+   * where n/N is for not knowing p exactly. The cautious number is twice that
+   * lower. If eggs hatch independently, fewer than that hatch about once in 40
+   * times. Eggs of one batch share an incubator, so it can be more often.
+   *
+   * @param int $eggs
+   *   How many eggs are left.
+   * @param int $hatched
+   *   How many hatched before.
+   * @param int $of
+   *   Out of how many eggs.
+   *
+   * @return int[]|null
+   *   The keys expected and cautious, or NULL if there were too few eggs before
+   *   to go by.
+   */
+  public static function forecast(int $eggs, int $hatched, int $of): ?array {
+    if ($of < self::ENOUGH) {
+      return NULL;
+    }
+    $p = ($hatched + 1) / ($of + 2);
+    $spread = sqrt($eggs * $p * (1 - $p) * (1 + $eggs / $of));
+    return [
+      'expected' => (int) round($eggs * $p),
+      'cautious' => max(0, (int) floor($eggs * $p - 2 * $spread)),
     ];
   }
 

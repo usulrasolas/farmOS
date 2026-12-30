@@ -1,3 +1,5 @@
 farm_waterfowl:
+  manager_permissions:
+    - see waterfowl money
   config_permissions:
     - administer waterfowl

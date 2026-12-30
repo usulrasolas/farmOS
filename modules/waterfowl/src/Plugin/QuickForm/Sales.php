@@ -16,8 +16,10 @@ use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Holds;
+use Drupal\farm_waterfowl\PriceList;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales as SaleReader;
+use Drupal\farm_waterfowl\Stock;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
 
 /**
@@ -35,6 +37,7 @@ use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
   permissions: [
     'access asset collection',
     'create waterfowl_sale log',
+    'see waterfowl money',
   ],
 )]
 class Sales extends QuickFormBase {
@@ -54,6 +57,8 @@ class Sales extends QuickFormBase {
     protected SaleRecorder $recorder,
     protected TimeInterface $time,
     protected UuidInterface $uuid,
+    protected Stock $stock,
+    protected PriceList $priceList,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -62,10 +67,11 @@ class Sales extends QuickFormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state) {
+    $now = $this->time->getCurrentTime();
     $form = $this->birdForm($form, 'sales', 'farm_waterfowl.sales');
     $form['#attached']['library'][] = 'farm_waterfowl/sales';
     $form['#attached']['drupalSettings']['farmWaterfowl']['recent'] = $this->sales->recent();
-    $now = $this->time->getCurrentTime();
+    $form['#attached']['drupalSettings']['farmWaterfowl']['prices'] = $this->prices($now);
     $today = Holds::day($now);
     $flocks = $this->flockOptions($this->flockList->load());
 
@@ -85,6 +91,7 @@ class Sales extends QuickFormBase {
       '#access' => (bool) $held,
     ];
 
+    $left = $this->stock->lines();
     $form['eggs'] = [
       '#type' => 'fieldset',
       '#title' => $this->t('Eggs'),
@@ -103,6 +110,7 @@ class Sales extends QuickFormBase {
         '#attributes' => ['class' => ['sales__amounts']],
       ],
       'numbers' => $this->amountFields(['sale', 'eggs'], $this->t('How many eggs')),
+      'left' => isset($left['eggs']) ? $this->hint($this->t('@line', ['@line' => $left['eggs']])) : [],
       'laid' => [
         '#type' => 'details',
         '#title' => $this->t('Which flock, or when they were laid'),
@@ -127,6 +135,20 @@ class Sales extends QuickFormBase {
     foreach ($groups as $id => $data) {
       $young = [$id => $this->t('@young (@number left)', ['@young' => $data['young']->label(), '@number' => $data['number']])] + $young;
     }
+    $unhatched = [];
+    foreach ($this->sales->waitingList->open() as $id => $data) {
+      $expected = $this->sales->waitingList->expected($data['batch']);
+      $values = [
+        '@batch' => $data['batch']->label(),
+        '@promised' => $this->sales->waitingList->promised($data['batch']),
+        '@cautious' => $expected['cautious'] ?? 0,
+        '@left' => $data['left'],
+      ];
+      $unhatched["batch:$id"] = $expected
+        ? $this->t('@batch, not hatched (count on @cautious, @promised promised)', $values)
+        : $this->t('@batch, not hatched (@left eggs, @promised promised)', $values);
+    }
+    $young = array_slice($young, 0, count($groups), TRUE) + $unhatched + $young;
     $form['young'] = [
       '#type' => 'details',
       '#title' => $this->t('Ducklings and goslings'),
@@ -135,6 +157,7 @@ class Sales extends QuickFormBase {
         ':url' => Url::fromUserInput('/quick/incubation')->toString(),
       ])),
       'who' => $this->selectField($this->t('Which ones'), ['sale', 'young', 'who'], $young),
+      'unhatched' => $unhatched ? $this->hint($this->t('Young that haven’t hatched are saved as a promise for the day they are due, or for the day you enter below.')) : [],
       'numbers' => $this->amountFields(['sale', 'young'], $this->t('How many')),
     ];
     $colors = $this->register->colorOptions();
@@ -207,6 +230,29 @@ class Sales extends QuickFormBase {
       '#access' => $all->access($this->currentUser),
     ];
     return $form;
+  }
+
+  /**
+   * Get the prices from the price list for what can be picked.
+   *
+   * @return array
+   *   Prices from PriceList::find(), keyed by the part of the form, and then by
+   *   the value of its choice. What has no price is left out.
+   */
+  protected function prices(int $now): array {
+    $young = ['' => $this->priceList->find('young')];
+    foreach ($this->register->young($now) as $id => $data) {
+      $hatched = (int) $data['young']->get('birthdate')->value;
+      $young[$id] = $this->priceList->find('young', (string) $data['young']->get('animal_type')->entity?->label(), $hatched ? intdiv(max(0, $now - $hatched), 7 * 86400) : 0);
+    }
+    foreach ($this->sales->waitingList->open() as $id => $data) {
+      $young["batch:$id"] = $this->priceList->find('young', (string) $data['batch']->get('egg_breed')->entity?->label());
+    }
+    return array_map(array_filter(...), [
+      'eggs' => ['' => $this->priceList->find('table_eggs'), 'hatching' => $this->priceList->find('hatching_eggs')],
+      'young' => $young,
+      'birds' => ['' => $this->priceList->find('birds')],
+    ]);
   }
 
   /**

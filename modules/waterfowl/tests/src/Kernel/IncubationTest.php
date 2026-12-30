@@ -463,7 +463,7 @@ class IncubationTest extends WaterfowlTestBase {
    */
   public function testRemindersForFixedDay(): void {
     $expected = [
-      23 => [],
+      23 => ["Candling was due {$this->dayFromNow(-16)}: BATCH"],
       24 => ['Lockdown tomorrow: BATCH'],
       25 => ['Lockdown today: BATCH'],
       26 => ["Lockdown was due {$this->dayFromNow(-1)}: BATCH"],
@@ -577,7 +577,7 @@ class IncubationTest extends WaterfowlTestBase {
 
     $round = \Drupal::formBuilder()->getForm(QuickForm::class, 'daily_round');
     $this->assertSame([$line], array_map(fn (array $item) => (string) $item['#title'], $round['reminders']['#items']));
-    $this->assertSame('/quick/incubation', $round['reminders']['#items'][0]['#url']->toString());
+    $this->assertSame("/quick/incubation#batch-{$batch->id()}", $round['reminders']['#items'][0]['#url']->toString());
 
     $block = \Drupal::service('plugin.manager.block')->createInstance('farm_waterfowl_links')->build();
     $this->assertSame(0, $block['#cache']['max-age']);

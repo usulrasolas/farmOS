@@ -8,6 +8,8 @@ use Behat\Mink\Element\NodeElement;
 use Drupal\FunctionalJavascriptTests\DrupalSelenium2Driver;
 use Drupal\Tests\farm_test\FunctionalJavascript\FarmWebDriverTestBase;
 use Drupal\asset\Entity\Asset;
+use Drupal\log\Entity\Log;
+use Drupal\taxonomy\Entity\Term;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -337,6 +339,138 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->drupalGet('quick/daily_round');
     $this->assertSame('12', $this->eggValue());
     $this->waitForStatus('not saved yet');
+  }
+
+  /**
+   * Yesterday is one tap, says so on the button, and is over after the save.
+   */
+  public function testYesterday(): void {
+    $page = $this->getSession()->getPage();
+    $page->pressButton('Yesterday');
+    // The day comes from the clock of the phone.
+    $day = $page->findField('day[date]')->getValue();
+    $this->assertSame($this->getSession()->evaluateScript("new Date(Date.now() - 86400000).toLocaleDateString('sv')"), $day);
+    $name = date('D, M j', strtotime($day));
+    $this->assertSame("Save for $name", $this->buttonText());
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Nothing to save yet');
+    $page->fillField($this->eggs, '7');
+    $this->assertSame("Save 1 entry for $name", $this->buttonText());
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Saved 1 record');
+    $logs = \Drupal::entityTypeManager()->getStorage('log')->loadMultiple();
+    $this->assertSame("$day 12:00", date('Y-m-d H:i', (int) reset($logs)->get('timestamp')->value));
+    $this->assertSame('', $page->findField('day[date]')->getValue());
+    $this->assertSame('Save', $this->buttonText());
+
+    // What is in for that day shows when it is picked again.
+    $line = "document.querySelector('.daily-round__today').textContent";
+    $page->pressButton('Yesterday');
+    $this->assertTrue($this->getSession()->wait(10000, "$line.includes('Saved $name: 7 table eggs')"), $this->getSession()->evaluateScript($line));
+    $page->pressButton('Yesterday');
+    $this->assertSame('', $this->getSession()->evaluateScript($line));
+  }
+
+  /**
+   * A number of today is changed and removed without leaving the page.
+   */
+  public function testChangeToday(): void {
+    $page = $this->getSession()->getPage();
+    $this->saveEggs('42');
+    $this->waitForStatus('Saved 1 record');
+    $line = "document.querySelector('.daily-round__today').textContent";
+    $page->find('css', '[data-entry]')->click();
+    $box = $page->find('css', '.daily-round__change input');
+    $this->assertSame('42', $box->getValue());
+    $box->setValue('24');
+    // These boxes aren't part of what Save sends.
+    $this->assertSame('Save', $this->buttonText());
+    $page->pressButton('Save change');
+    $this->assertTrue($this->getSession()->wait(10000, "$line.includes('24 table eggs')"));
+    $this->assertNull($page->find('css', '.daily-round__change'));
+
+    $page->find('css', '[data-entry]')->click();
+    $page->find('css', '.daily-round__change input')->setValue('x');
+    $page->pressButton('Save change');
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.daily-round__change').textContent.includes('whole number')"));
+    $page->pressButton('Remove');
+    $this->assertSame(1, $this->logCount());
+    $page->pressButton('Tap again to remove');
+    $this->assertTrue($this->getSession()->wait(10000, "$line === ''"));
+    $logs = \Drupal::entityTypeManager()->getStorage('log')->loadMultiple();
+    $this->assertSame('abandoned', reset($logs)->get('status')->value);
+  }
+
+  /**
+   * A sick bird is answered with one tap, and then leaves the page.
+   */
+  public function testSickBird(): void {
+    $page = $this->getSession()->getPage();
+    $flock = (int) filter_var($this->eggs, FILTER_SANITIZE_NUMBER_INT);
+    $log = Log::create([
+      'type' => 'observation',
+      'name' => 'Sick or hurt: Farm ducks',
+      'status' => 'pending',
+      'asset' => [$flock],
+      'quick' => ['daily_round'],
+      'timestamp' => \Drupal::time()->getCurrentTime() - 86400,
+    ]);
+    $log->save();
+    $this->drupalGet('quick/daily_round');
+    $page->find('css', '.daily-round__care input[value="better"]')->click();
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Saved');
+    $this->assertNull($page->find('css', '.daily-round__care'));
+    \Drupal::entityTypeManager()->getStorage('log')->resetCache();
+    $this->assertSame('done', Log::load($log->id())->get('status')->value);
+  }
+
+  /**
+   * A code at a pen opens the round at its flock.
+   */
+  public function testPenCode(): void {
+    // Another flock has a bird, so that the round folds the one without.
+    $breed = Term::create(['vid' => 'animal_type', 'name' => 'Runner']);
+    $breed->save();
+    $bird = Asset::create(['type' => 'animal', 'name' => 'Duck', 'animal_type' => $breed]);
+    $bird->save();
+    Log::create([
+      'type' => 'observation',
+      'name' => 'Added',
+      'status' => 'done',
+      'timestamp' => \Drupal::time()->getCurrentTime() - 60,
+      'asset' => [$bird],
+      'group' => [(int) filter_var($this->eggs, FILTER_SANITIZE_NUMBER_INT)],
+      'is_group_assignment' => TRUE,
+    ])->save();
+    $other = Asset::create(['type' => 'group', 'name' => 'Sick pen']);
+    $other->save();
+    $id = $other->id();
+    $page = $this->getSession();
+    $this->drupalGet('farm/waterfowl/pen-codes');
+    $code = "document.querySelector('[data-flock=\"$id\"]')";
+    $this->assertTrue($page->wait(10000, "$code.querySelector('svg path')"));
+    $path = "$code.querySelector('svg path').getAttribute('d')";
+    $before = $page->evaluateScript($path);
+    $link = "$code.querySelector('.pen-codes__link').textContent";
+    $this->assertStringEndsWith("/quick/daily_round?flock=$id", $page->evaluateScript($link));
+
+    // Another address makes other codes, and one that can't be used makes none.
+    $address = $page->getPage()->findField('Address of the site');
+    $address->setValue('https://farm.example.com/');
+    $this->assertSame("https://farm.example.com/quick/daily_round?flock=$id", $page->evaluateScript($link));
+    $this->assertNotSame($before, $page->evaluateScript($path));
+    $address->setValue('farm');
+    $this->assertNull($page->evaluateScript("$code.querySelector('svg path')"));
+    $address->setValue('http://localhost:8080');
+    $this->assertTrue($page->evaluateScript("!document.querySelector('.pen-codes__warning').hidden"));
+
+    // The flock has no birds, so that it is one closed line without the code.
+    $this->drupalGet('quick/daily_round', ['query' => ['flock' => $id]]);
+    $this->assertTrue($page->wait(10000, "document.querySelector('.daily-round__here')"));
+    $this->assertTrue($page->evaluateScript("document.querySelector('.daily-round__here').open && document.querySelector('.daily-round__here').contains(document.getElementsByName('flocks[$id][table]')[0])"));
+    // Its first box is on the screen without scrolling.
+    $this->assertTrue($page->wait(5000, "window.scrollY > 0 && document.getElementsByName('flocks[$id][table]')[0].getBoundingClientRect().bottom < window.innerHeight"));
   }
 
 }

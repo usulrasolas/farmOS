@@ -8,6 +8,8 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\Url;
+use Drupal\duckduckos\Controller\HomeScreenController;
 
 /**
  * Adds the DuckDuckOS look to pages. Nothing here changes what is saved.
@@ -24,6 +26,15 @@ class DuckDuckOsHooks {
   #[Hook('page_attachments')]
   public function pageAttachments(array &$attachments): void {
     $attachments['#attached']['library'][] = 'duckduckos/theme';
+    // What a phone needs to put the site on its home screen.
+    $attachments['#attached']['html_head_link'][] = [['rel' => 'manifest', 'href' => Url::fromRoute('duckduckos.manifest')->toString()]];
+    $attachments['#attached']['html_head_link'][] = [['rel' => 'apple-touch-icon', 'href' => HomeScreenController::icon('icon-180.png')]];
+    foreach (['apple-mobile-web-app-capable' => 'yes', 'mobile-web-app-capable' => 'yes', 'theme-color' => '#2E2148'] as $name => $content) {
+      $attachments['#attached']['html_head'][] = [
+        ['#tag' => 'meta', '#attributes' => ['name' => $name, 'content' => $content]],
+        "duckduckos_$name",
+      ];
+    }
   }
 
   /**
@@ -68,7 +79,13 @@ class DuckDuckOsHooks {
       $variables['attributes']['class'][] = 'ddo-page';
       $variables['attributes']['class'][] = 'ddo-page-' . str_replace('_', '-', substr($route, strlen('farm.quick.')));
     }
-    elseif (in_array($route, ['farm_waterfowl.reports', 'farm_waterfowl.hatches'], TRUE)) {
+    elseif (in_array($route, [
+      'farm_waterfowl.reports',
+      'farm_waterfowl.hatches',
+      'farm_waterfowl.band',
+      'farm_waterfowl.pairs',
+      'farm_waterfowl.money',
+    ], TRUE)) {
       $variables['attributes']['class'][] = 'ddo-page';
       $variables['attributes']['class'][] = 'ddo-page-reports';
     }

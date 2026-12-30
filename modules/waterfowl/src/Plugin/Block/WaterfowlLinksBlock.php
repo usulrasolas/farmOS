@@ -8,10 +8,12 @@ use Drupal\Core\Block\Attribute\Block;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\Core\Render\Element;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
-use Drupal\farm_waterfowl\HatchReminders;
+use Drupal\farm_waterfowl\Controller\OverviewController;
+use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -33,7 +35,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
     $plugin_id,
     $plugin_definition,
     protected RouteProviderInterface $routeProvider,
-    protected HatchReminders $hatchReminders,
+    protected Reminders $reminders,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -42,7 +44,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(HatchReminders::class));
+    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(Reminders::class));
   }
 
   /**
@@ -67,7 +69,10 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       '#attributes' => ['class' => ['waterfowl-links']],
       '#attached' => ['library' => ['farm_waterfowl/links']],
     ];
-    $build += $this->reminderLists($this->hatchReminders->build(), 'waterfowl-links__reminders');
+    $build += $this->reminderLists($this->reminders->build(FALSE), 'waterfowl-links__reminders');
+    if (Url::fromRoute('farm_waterfowl.band')->access()) {
+      $build['band'] = OverviewController::bandForm();
+    }
     // The reminders change with the day, also when nothing is saved.
     $cache = (new CacheableMetadata())->setCacheMaxAge(0);
     // A quick form that was turned off has no route.
@@ -85,6 +90,23 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
           '#attributes' => ['class' => ['waterfowl-links__link', "waterfowl-links__link--$name"]],
         ];
       }
+    }
+    // A phone shows these instead of the tables with tasks, the map and the
+    // totals, which the last link brings back.
+    if ($tasks = $this->reminders->comingUp()) {
+      $build['tasks'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['waterfowl-links__tasks']],
+        'title' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Late and coming up')],
+      ] + $this->reminderLists($tasks, 'waterfowl-links__reminders');
+    }
+    // Who gets none of these links keeps the rest of the dashboard.
+    if (Element::children($build)) {
+      $build['everything'] = [
+        '#type' => 'inline_template',
+        '#template' => '<a id="everything" class="waterfowl-links__everything" href="#everything">{{ text }}</a>',
+        '#context' => ['text' => $this->t('Show the map, all tasks and the totals too')],
+      ];
     }
     $cache->applyTo($build);
     return $build;

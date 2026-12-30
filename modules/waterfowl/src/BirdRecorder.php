@@ -9,6 +9,7 @@ use Drupal\Component\Utility\Html;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\log\Entity\LogInterface;
@@ -25,6 +26,8 @@ use Drupal\quantity\Entity\QuantityInterface;
  *   'checks' => [
  *     (flock asset ID) => [
  *       'seen' => [(animal asset ID) => '1'],
+ *       'all' => '1, if all were seen',
+ *       'except' => 'red 4, if all but some were seen',
  *       'other' => '17, red 20',
  *       'unbanded' => '6',
  *     ],
@@ -76,6 +79,11 @@ class BirdRecorder extends RecorderBase {
   public const array FATES = ['died' => 'Died', 'sold' => 'Sold', 'missing' => 'Missing'];
 
   /**
+   * Name of the field that says why birds were lost.
+   */
+  public const string CAUSE = 'loss_cause';
+
+  /**
    * The fields of a log that changes the flock or the place of its assets.
    */
   protected const array MOVES = ['is_group_assignment', 'is_movement'];
@@ -94,6 +102,20 @@ class BirdRecorder extends RecorderBase {
     protected Sales $sales,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
+  }
+
+  /**
+   * List why birds can be lost. A blank means that it isn't known.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
+   *   The names, by what is stored.
+   */
+  public static function causes(): array {
+    return [
+      'predator' => new TranslatableMarkup('Predator'),
+      'illness' => new TranslatableMarkup('Illness'),
+      'injury' => new TranslatableMarkup('Injury'),
+    ];
   }
 
   /**
@@ -435,12 +457,25 @@ class BirdRecorder extends RecorderBase {
       $seen[$bird->id()] = $bird;
     }
     $unknown = [];
+    if (isset($values['all']) || isset($values['except'])) {
+      $not = [];
+      if (isset($values['except'])) {
+        [$not, $wrong] = $this->find($this->bands($values['except']), array_filter($banded, fn (AssetInterface $bird) => isset($expected[$bird->id()])));
+        if ($wrong) {
+          $this->refuse($this->t('Not on record in @flock: @bands. Check the numbers you didn’t see.', ['@flock' => $name, '@bands' => $this->listed($wrong)]));
+        }
+        if (array_intersect_key($not, $seen)) {
+          $this->refuse($this->t('A bird in @flock is entered both as seen and as not seen.', ['@flock' => $name]));
+        }
+      }
+      $seen += array_diff_key($expected, $not);
+    }
     if (isset($values['other'])) {
       $own = array_filter($banded, fn (AssetInterface $bird) => isset($expected[$bird->id()]));
       [$found, $unknown] = $this->find($this->bands($values['other']), $own, $banded, $this->register->banded(TRUE));
       $seen += $found;
     }
-    if ($expected && !$seen && !$unknown) {
+    if ($expected && !$seen && !$unknown && !isset($values['except'])) {
       $this->refuse($this->t('Tick the birds you saw in @flock.', ['@flock' => $name]));
     }
     return [
@@ -524,7 +559,19 @@ class BirdRecorder extends RecorderBase {
     }
     $note = is_string($values['note'] ?? '') ? trim($values['note'] ?? '') : '';
     $timestamp = $this->date($values['date'] ?? NULL, $now, 'these birds');
-    return $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now, $this->text($values, 'why', 1000));
+    $change = $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now, $this->text($values, 'why', 1000));
+    return ['cause' => $this->cause($values)] + $change;
+  }
+
+  /**
+   * Read why birds were lost, or NULL if it isn't known.
+   */
+  protected function cause(array $values): ?string {
+    $cause = $values['cause'] ?? NULL;
+    if ($cause !== NULL && (!is_string($cause) || !isset(self::causes()[$cause]))) {
+      $this->refuse($this->t('The cause could not be read.'));
+    }
+    return $cause;
   }
 
   /**
@@ -546,6 +593,8 @@ class BirdRecorder extends RecorderBase {
    *   What was entered already, keyed by bird ID.
    * @param int $now
    *   The time of the round.
+   * @param string $cause
+   *   A key of causes(), or blank.
    *
    * @return array
    *   What saveDeath() takes, or NULL if no bird was found, and a list of the
@@ -554,7 +603,7 @@ class BirdRecorder extends RecorderBase {
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    *   If a bird is entered twice.
    */
-  public function checkDeath(string $text, AssetInterface $flock, string $note, array &$entered, int $now): array {
+  public function checkDeath(string $text, AssetInterface $flock, string $note, array &$entered, int $now, string $cause = ''): array {
     try {
       $bands = $this->bands($text);
     }
@@ -576,7 +625,7 @@ class BirdRecorder extends RecorderBase {
         $unknown[] = $band;
       }
     }
-    return [$birds ? $this->checkChange($birds, 'died', NULL, $now, $note, $entered, $now) : NULL, $unknown];
+    return [$birds ? ['cause' => $cause ?: NULL] + $this->checkChange($birds, 'died', NULL, $now, $note, $entered, $now) : NULL, $unknown];
   }
 
   /**
@@ -584,6 +633,33 @@ class BirdRecorder extends RecorderBase {
    */
   public function saveDeath(array $change): LogInterface {
     return $this->saveChange($change);
+  }
+
+  /**
+   * Check a death without a band that is reported on the daily round.
+   *
+   * @return array|null
+   *   What saveUnbandedDeath() takes, or NULL if the flock has no birds without
+   *   bands on record. The number is at most what is on record.
+   */
+  public function checkUnbandedDeath(AssetInterface $flock, int $number, string $note, int $now, string $cause = ''): ?array {
+    $data = $this->register->flockCounts($this->time->getCurrentTime())[$flock->id()] ?? NULL;
+    if (!$data || $data['number'] < 1 || !$data['young']->access('update', $this->currentUser)) {
+      return NULL;
+    }
+    return ['birds' => $data['young'], 'number' => min($number, $data['number']), 'timestamp' => $now, 'note' => $note, 'cause' => $cause ?: NULL];
+  }
+
+  /**
+   * Save a death that checkUnbandedDeath() found the birds for.
+   */
+  public function saveUnbandedDeath(array $death): LogInterface {
+    ['birds' => $birds, 'number' => $number] = $death;
+    return $this->saveLog(RoundEditor::UNBANDED . " $number of {$birds->label()}", [$birds], $death['timestamp'], [
+      'quantity' => [$this->adjust('Died', $number, $birds, 'decrement')],
+      'notes' => ['value' => $death['note'], 'format' => 'default'],
+      self::CAUSE => $death['cause'],
+    ]);
   }
 
   /**
@@ -669,6 +745,7 @@ class BirdRecorder extends RecorderBase {
     }
     return $this->saveLog($name, array_values($birds), $change['timestamp'], $values + [
       'notes' => ['value' => $change['note'], 'format' => 'default'],
+      self::CAUSE => $change['cause'] ?? NULL,
     ]);
   }
 
@@ -779,6 +856,7 @@ class BirdRecorder extends RecorderBase {
       'sex' => $this->sex($values['sex'] ?? NULL),
       'flock' => NULL,
       'died' => (int) $this->number($values['died'] ?? NULL, $name, 'Died'),
+      'cause' => $this->cause($values),
       'sold' => (int) $this->number($values['sold'] ?? NULL, $name, 'Sold without bands'),
       'to' => NULL,
       'to_flock' => NULL,
@@ -882,9 +960,7 @@ class BirdRecorder extends RecorderBase {
       ]);
     }
     if ($steps['died']) {
-      $logs[] = $this->saveLog("Died without bands: {$steps['died']} of {$young->label()}", [$young], $timestamp, [
-        'quantity' => [$this->adjust('Died', $steps['died'], $young, 'decrement')],
-      ]);
+      $logs[] = $this->saveUnbandedDeath(['birds' => $young, 'number' => $steps['died'], 'timestamp' => $timestamp, 'note' => '', 'cause' => $steps['cause']]);
     }
     if ($steps['sold']) {
       $logs[] = $this->saveSale($steps['name'] ?? "Sold {$steps['sold']} of {$young->label()}", [$young], $timestamp, [

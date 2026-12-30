@@ -173,6 +173,7 @@ class Birds extends QuickFormBase {
       'died' => $this->numberField($this->t('Died'), [...$parents, 'died']),
       'sold' => $this->numberField($this->t('Sold without bands'), [...$parents, 'sold']),
     ];
+    $card['cause'] = $this->causeField([...$parents, 'cause']);
     $card['when'] = [
       '#type' => 'details',
       '#title' => $this->t('Not today?'),
@@ -202,6 +203,7 @@ class Birds extends QuickFormBase {
         'died' => $this->numberField($this->t('Died'), [...$parents, 'died']),
         'sold' => $this->numberField($this->t('Sold'), [...$parents, 'sold']),
       ],
+      'cause' => $this->causeField([...$parents, 'cause']),
       'when' => [
         '#type' => 'details',
         '#title' => $this->t('Not today?'),
@@ -212,6 +214,15 @@ class Birds extends QuickFormBase {
         ':sales' => Url::fromUserInput('/quick/sales')->toString(),
       ])),
     ];
+  }
+
+  /**
+   * Build the list to pick why birds were lost from.
+   */
+  protected function causeField(array $parents): array {
+    $field = $this->selectField($this->t('Cause, if they died'), $parents, BirdRecorder::causes());
+    $field['#empty_option'] = $this->t('Not known');
+    return $field;
   }
 
   /**
@@ -259,6 +270,7 @@ class Birds extends QuickFormBase {
         '#attributes' => ['class' => ['birds__choice']],
         '#parents' => ['change', 'what'],
       ],
+      'cause' => $this->causeField(['change', 'cause']),
       'note' => [
         '#type' => 'textarea',
         '#title' => $this->t('Note'),

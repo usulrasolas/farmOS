@@ -9,11 +9,14 @@ use Drupal\Component\Render\MarkupInterface;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
+use Drupal\asset\Entity\AssetInterface;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\Holds;
+use Drupal\farm_waterfowl\Money;
 use Drupal\farm_waterfowl\Purchases;
 use Drupal\farm_waterfowl\ReportMath;
 use Symfony\Component\HttpFoundation\Request;
@@ -65,9 +68,10 @@ class ReportController extends ControllerBase {
       'feed' => $this->feed($bars, $from, $now),
       'birds' => $this->birds($periods[$period], $from, $now),
       'hatches' => $this->hatches($from, $now),
+    ] + (Money::mayBeSeenBy($this->currentUser()) ? [
       'sales' => $this->sales($from, $now),
       'spending' => $this->spending($from, $now),
-    ];
+    ] : []);
   }
 
   /**
@@ -117,6 +121,7 @@ class ReportController extends ControllerBase {
       ]);
     }
     $content = [];
+    $counts = $this->reports->headCounts($from, $now);
     $missing = FALSE;
     foreach ($flocks as $id => $flock) {
       $name = $flock['name'] === '' ? $this->t('Flock not known') : $flock['name'];
@@ -124,6 +129,7 @@ class ReportController extends ControllerBase {
       $missing = $missing || in_array(NULL, array_column($chart['#bars'], 'height'), TRUE);
       $content[$id] = [
         'summary' => $this->summary($name, $flock['days'], $bars, $this->t('eggs a day'), $this->t('eggs')),
+        'rate' => $this->eggRate($id, $flock['days'], $counts[$id] ?? NULL, $now),
         'chart' => $chart,
         'nests' => count($flock['nests']) > 1 ? $this->nests($id, $flock['nests']) : [],
       ];
@@ -139,6 +145,7 @@ class ReportController extends ControllerBase {
     $content['numbers'] = $this->numbers($flocks, $bars);
     $content['how'] = $this->how([
       $this->t('Eggs a day = eggs ÷ days with an entry. Days without one are left out of both.'),
+      $this->t('Eggs per 100 birds = 100 × eggs a day ÷ the average of the head counts in this period. Without a count it uses the birds on record now. Drakes and young are in both.'),
       $this->t('Table, hatching and cracked eggs all count.'),
       $this->t('A bar for a week or a month is the eggs a day in it.'),
       $this->t('Each flock has its own scale, so compare the numbers and not the bars of two flocks.'),
@@ -146,6 +153,25 @@ class ReportController extends ControllerBase {
       $this->t('A flock with pairs in it is the total of the pairs, and of the eggs that couldn’t be matched to one. A pair counts for the flock it is in now.'),
     ]);
     return $this->card('eggs', $title, $content);
+  }
+
+  /**
+   * Say how many eggs a day 100 birds lay.
+   */
+  protected function eggRate(int $id, array $days, ?float $birds, int $now): array {
+    $flock = $id ? $this->entityTypeManager()->getStorage('asset')->load($id) : NULL;
+    $counted = $birds !== NULL;
+    $birds ??= $flock instanceof AssetInterface ? (float) array_sum($this->register->total($flock, $now, $now)) : 0.0;
+    if ($birds <= 0) {
+      return [];
+    }
+    $values = [
+      '@rate' => ReportMath::format(100 * (float) ReportMath::perDay($days) / $birds),
+      '@birds' => round($birds),
+    ];
+    return $this->text($counted
+      ? $this->t('@rate eggs a day per 100 birds, with about @birds birds counted', $values)
+      : $this->t('@rate eggs a day per 100 birds, with @birds birds on record', $values));
   }
 
   /**
@@ -241,6 +267,7 @@ class ReportController extends ControllerBase {
           [$this->t('Died'), $losses['died']],
           [$this->t('Missing'), $losses['missing']],
         ]),
+        'where' => $this->lossTable($from, $now),
       ],
       'open' => $open ? $this->text($this->formatPlural(
         $open,
@@ -258,6 +285,22 @@ class ReportController extends ControllerBase {
         $this->t('Losses are what was entered as died or missing. A bird that came back isn’t a loss. Birds that were sold are under Sales.'),
       ]),
     ]);
+  }
+
+  /**
+   * Show the losses by month and place, with their causes.
+   */
+  protected function lossTable(int $from, int $now): array {
+    $names = BirdRecorder::causes() + ['' => $this->t('not known'), 'missing' => $this->t('missing')];
+    $rows = [];
+    foreach ($this->reports->lossRows($from, $now) as $row) {
+      $rows[] = [
+        date('M Y', (int) strtotime("{$row['month']}-15")),
+        implode(', ', array_filter([$row['flock'], $row['place']], fn (string $name) => $name !== '')) ?: $this->t('Not known'),
+        implode(', ', array_map(fn (string|int $cause, int $number) => mb_strtolower((string) ($names[$cause] ?? $cause)) . " $number", array_keys($row['causes']), $row['causes'])),
+      ];
+    }
+    return $rows ? $this->table([$this->t('Month'), $this->t('Flock and place'), $this->t('Causes')], $rows) : [];
   }
 
   /**
@@ -297,6 +340,7 @@ class ReportController extends ControllerBase {
         [$this->t('Hatch of fertile'), HatchMath::percent($rates['of_fertile'])],
         [$this->t('Hatch of set'), HatchMath::percent($rates['of_set'])],
       ]),
+      'pairs' => ['#type' => 'link', '#title' => $this->t('Results of each pair'), '#url' => Url::fromRoute('farm_waterfowl.pairs')],
       'more' => $this->text($this->formatPlural(
         count($batches),
         '1 batch finished in this period. See <a href=":url">hatch results</a> by breed and flock.',
@@ -339,6 +383,7 @@ class ReportController extends ControllerBase {
     }
     $unpriced = array_sum(array_column($kinds, 'unpriced'));
     return $this->card('sales', $title, [
+      'months' => ['#type' => 'link', '#title' => $this->t('Money by month, and a file for tax time'), '#url' => Url::fromRoute('farm_waterfowl.money')],
       'table' => $this->table([$this->t('What'), $this->t('Number'), $this->t('Income')], $rows),
       'unpriced' => $unpriced ? $this->text($this->formatPlural($unpriced, '1 sale has no price, so the income may be higher.', '@count sales have no price, so the income may be higher.')) : [],
       'how' => $this->how([
@@ -394,7 +439,7 @@ class ReportController extends ControllerBase {
       'how' => $this->how([
         $this->t('Cost a lb = all that was paid for a feed ÷ all the lb of it that were bought.'),
         $this->t('It counts on the day it was bought, and not when it was fed or used.'),
-        $this->t('This isn’t an inventory. The lb bought here and the lb fed under Feed are never compared.'),
+        $this->t('How long the rest lasts is on the daily round, and it is only rough.'),
       ]),
     ]);
   }

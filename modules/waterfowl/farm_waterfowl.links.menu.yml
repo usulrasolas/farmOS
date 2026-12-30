@@ -4,3 +4,18 @@ farm_waterfowl.reports:
   parent: farm.base
   route_name: farm_waterfowl.reports
   weight: -5
+farm_waterfowl.pairs:
+  title: 'Pair results'
+  description: 'Eggs, fertility and hatch of each pair in a year.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.pairs
+farm_waterfowl.money:
+  title: 'Money by month'
+  description: 'Income and spending of a year, with a file for a spreadsheet.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.money
+farm_waterfowl.pen_codes:
+  title: 'Pen codes'
+  description: 'Print a code for each pen that opens the daily round at its flock.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.pen_codes

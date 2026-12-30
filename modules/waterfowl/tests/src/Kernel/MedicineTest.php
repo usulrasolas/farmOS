@@ -379,8 +379,10 @@ class MedicineTest extends WaterfowlTestBase {
     // The first user in a test may do anything.
     $this->createUser();
     $types = ['medical', 'waterfowl_sale'];
-    $worker = $this->createUser(array_merge(...array_map(fn ($type) => ["create $type log", "view any $type log", "update any $type log", "delete own $type log"], $types)));
-    $manager = $this->createUser(array_merge(...array_map(fn ($type) => ["create $type log", "view any $type log", "update any $type log", "delete any $type log"], $types)));
+    // Both see sales, so that the rest of this is about what they may change.
+    $permissions = fn (string $delete) => ['see waterfowl money', ...array_merge(...array_map(fn ($type) => ["create $type log", "view any $type log", "update any $type log", "delete $delete $type log"], $types))];
+    $worker = $this->createUser($permissions('own'));
+    $manager = $this->createUser($permissions('any'));
     $log = function (string $type, string $status, array $values = []): LogInterface {
       $log = Log::create(['type' => $type, 'name' => 'Log', 'status' => $status] + $values);
       $log->save();

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use Drupal\Component\Serialization\Yaml;
 use Drupal\farm_waterfowl\BandList;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\Places;
 
@@ -232,4 +233,29 @@ function farm_waterfowl_post_update_flock_homes() {
   if (!$manager->getFieldStorageDefinition(Places::HOME, 'asset')) {
     $manager->installFieldStorageDefinition(Places::HOME, 'asset', 'farm_waterfowl', $fields->getFieldStorageDefinitions('asset')[Places::HOME]);
   }
+}
+
+/**
+ * Add the cause of a loss.
+ */
+function farm_waterfowl_post_update_loss_cause() {
+  $fields = \Drupal::service('entity_field.manager');
+  $fields->clearCachedFieldDefinitions();
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  if (!$manager->getFieldStorageDefinition(BirdRecorder::CAUSE, 'log')) {
+    $manager->installFieldStorageDefinition(BirdRecorder::CAUSE, 'log', 'farm_waterfowl', $fields->getFieldStorageDefinitions('log')[BirdRecorder::CAUSE]);
+  }
+}
+
+/**
+ * Add the role that sees sales and spending.
+ */
+function farm_waterfowl_post_update_money_role() {
+  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+  $storage = \Drupal::entityTypeManager()->getStorage('user_role');
+  $values = Yaml::decode((string) file_get_contents("$path/user.role.waterfowl_money.yml"));
+  if (!$storage->load($values['id'])) {
+    $storage->create($values)->save();
+  }
+  return 'Only managers see sales, purchases and prices now. Give others the role "Sees sales and spending" to let them see and enter these.';
 }

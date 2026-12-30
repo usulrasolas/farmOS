@@ -24,6 +24,13 @@ Run `php scripts/stamp.php` after changing anything in `icons/`, `images/` or
 `fonts/`. It puts the new content hash in each address in the stylesheets, so
 browsers fetch the file again.
 
+## On the home screen
+
+A phone can put the site on its home screen with the DuckDuckOS icon: Share, then Add to
+Home Screen on an iPhone, or Add to Home screen in the menu of Chrome. Chrome opens it
+full screen only if the site uses HTTPS. Opening it without a signal isn't built, and
+needs HTTPS too. If the logo changes, make the PNG files in `images/` again.
+
 ## Licenses
 
 - Icons and logo in `icons/` and `images/`: drawn for this project, under the

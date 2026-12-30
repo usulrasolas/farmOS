@@ -31,6 +31,7 @@ use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
   helpText: new TranslatableMarkup('This keeps track of spending. It isn’t an inventory, so nothing is taken off when you feed.'),
   permissions: [
     'create waterfowl_purchase log',
+    'see waterfowl money',
   ],
 )]
 class Purchases extends QuickFormBase {

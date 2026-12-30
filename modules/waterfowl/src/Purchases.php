@@ -11,8 +11,8 @@ use Drupal\log\Entity\LogInterface;
 /**
  * Reads purchases of feed and supplies.
  *
- * This is a record of what was bought and what it cost. It isn't an inventory,
- * so nothing here is compared with what was fed or used.
+ * This is a record of what was bought and what it cost. Stock compares the feed
+ * with what was fed.
  */
 class Purchases {
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
@@ -27,7 +28,13 @@ class RoundSummary {
     protected BirdRegister $register,
     protected FlockList $flockList,
     protected AccountInterface $currentUser,
+    protected Stock $stock,
   ) {}
+
+  /**
+   * The line for eggs and feed that are left. Its two parts start with it too.
+   */
+  public const string STOCK = 'stock';
 
   /**
    * Get the line for a flock.
@@ -51,20 +58,83 @@ class RoundSummary {
   }
 
   /**
-   * Write one line for each flock and feeding group that has something today.
+   * Write one line for each flock and feeding group that has something.
+   *
+   * @param string|null $day
+   *   A day such as 2027-01-02, or NULL for today.
    *
    * @return string[]
    *   The lines, keyed by flockKey() or feedKey().
    */
-  public function today(): array {
+  public function today(?string $day = NULL): array {
+    return array_map(fn (array $entries) => $this->title($day) . ' ' . implode(' · ', array_column($entries, 'text')), $this->entries($day));
+  }
+
+  /**
+   * Get every line of the form, for the page that shows them.
+   *
+   * @return array
+   *   Arrays keyed by flockKey(), feedKey() or averageKey(), with a title and
+   *   a list of entries. An average has only a title, and isn't of one day.
+   */
+  public function lines(?string $day = NULL): array {
+    $title = $this->title($day);
+    return array_map(fn (array $entries) => ['title' => $title, 'entries' => $entries], $this->entries($day))
+      + array_map(fn (string $line) => ['title' => $line, 'entries' => []], $this->averages())
+      + $this->stockLines();
+  }
+
+  /**
+   * Get the lines with what is left, which aren't of one day either.
+   */
+  protected function stockLines(): array {
+    $lines = [];
+    foreach ($this->stock->lines() as $key => $line) {
+      $lines[self::STOCK . "-$key"] = ['title' => $line, 'entries' => []];
+    }
+    return $lines;
+  }
+
+  /**
+   * Say which day the entries are of.
+   */
+  public function title(?string $day = NULL): string {
+    return (string) ($this->isToday($day)
+      ? $this->t('Saved today:')
+      : $this->t('Saved @day:', ['@day' => date('D, M j', (int) strtotime("$day 12:00"))]));
+  }
+
+  /**
+   * Check if a day is today, which needs no date.
+   */
+  protected function isToday(?string $day): bool {
+    return $day === NULL || $day === date('Y-m-d', $this->time->getCurrentTime());
+  }
+
+  /**
+   * List what rounds saved on a day, for each flock and feeding group.
+   *
+   * @param string|null $day
+   *   A day such as 2027-01-02, or NULL for today.
+   *
+   * @return array
+   *   Lists keyed by flockKey() or feedKey(). Each entry has the keys id (of
+   *   the log), text, url (where the log can be changed, or blank if the user
+   *   may not), fields (the numbers that can be changed, as arrays with a label
+   *   and a value) and removable.
+   */
+  public function entries(?string $day = NULL): array {
     $now = $this->time->getCurrentTime();
+    $today = $this->isToday($day);
+    $start = (int) strtotime(($today ? date('Y-m-d', $now) : $day) . ' 00:00');
+    $end = $today ? $now : min($now, (int) strtotime("$day 23:59:59"));
     $storage = $this->entityTypeManager->getStorage('log');
     $ids = $storage->getQuery()
       ->accessCheck(TRUE)
       ->condition('quick', ['daily_round', 'birds'], 'IN')
       ->condition('status', 'abandoned', '<>')
-      ->condition('timestamp', (int) strtotime(date('Y-m-d', $now)), '>=')
-      ->condition('timestamp', $now, '<=')
+      ->condition('timestamp', $start, '>=')
+      ->condition('timestamp', $end, '<=')
       ->sort('timestamp')
       ->sort('id')
       ->execute();
@@ -78,14 +148,16 @@ class RoundSummary {
       if ($this->isFrom($log, 'birds')) {
         // A death that was matched to a bird is a log of the Birds form. The
         // log took the bird out of its flock, so look just before it.
-        $dead = $log->bundle() === 'observation' && $log->get('is_group_assignment')->value && str_starts_with((string) $log->label(), BirdRecorder::FATES['died'] . ':');
-        $flock = $dead && $flocks ? $this->register->flock($flocks[0], (int) $log->get('timestamp')->value - 1) : NULL;
+        $flock = $flocks && RoundEditor::isDeath($log) ? $this->register->flock($flocks[0], (int) $log->get('timestamp')->value - 1) : NULL;
         if (!$flock) {
           continue;
         }
         $flocks = [$flock];
       }
-      if ($log->bundle() === 'input') {
+      if (RoundNames::isStock($log)) {
+        $key = self::STOCK;
+      }
+      elseif ($log->bundle() === 'input') {
         $group = $groups[$this->flocksKey($flocks)] ?? NULL;
         $key = $group === NULL ? NULL : self::feedKey($group);
       }
@@ -98,13 +170,40 @@ class RoundSummary {
           '@time' => date('g:i A', (int) $log->get('timestamp')->value),
         ];
         // Several people can do rounds, so say who did the ones of others.
-        $owner = $log->getOwner();
-        $parts[$key][] = (string) ($owner && $owner->id() && $owner->id() != $this->currentUser->id()
-          ? $this->t('@what at @time by @name', $values + ['@name' => $owner->getDisplayName()])
-          : $this->t('@what at @time', $values));
+        $other = $log->getOwnerId() && $log->getOwnerId() != $this->currentUser->id();
+        $values['@name'] = $other ? $log->getOwner()->getDisplayName() : '';
+        // What was entered later for an earlier day has no time.
+        $text = match (TRUE) {
+          $today => $other ? $this->t('@what at @time by @name', $values) : $this->t('@what at @time', array_diff_key($values, ['@name' => ''])),
+          default => $other ? $this->t('@what by @name', array_diff_key($values, ['@time' => ''])) : $values['@what'],
+        };
+        $may = $log->access('update', $this->currentUser);
+        $parts[$key][] = [
+          'id' => (int) $log->id(),
+          'text' => Html::decodeEntities((string) $text),
+          'url' => $may ? $log->toUrl('edit-form')->toString() : '',
+          'fields' => $may ? $this->fields($log) : [],
+          'removable' => $may,
+        ];
       }
     }
-    return array_map(fn (array $list) => (string) $this->t('Saved today: @list', ['@list' => implode(' · ', $list)]), $parts);
+    return $parts;
+  }
+
+  /**
+   * List the numbers of a log that can be changed.
+   */
+  protected function fields(LogInterface $log): array {
+    return array_map(function ($quantity) {
+      $label = (string) $quantity->get('label')->value;
+      $value = (string) (float) $quantity->get('value')->decimal;
+      if (in_array($label, [RoundRecorder::FEED, Stock::FEED], TRUE)) {
+        $unit = (string) $quantity->get('units')->entity?->label();
+        $feed = $quantity->hasField('material_type') ? (string) $quantity->get('material_type')->entity?->label() : '';
+        $label = "$feed, $unit";
+      }
+      return ['label' => $label, 'value' => $value];
+    }, RoundEditor::amounts($log));
   }
 
   /**
@@ -151,6 +250,9 @@ class RoundSummary {
    * Say in a few words what a log is about.
    */
   protected function what(LogInterface $log): string {
+    if (RoundNames::isStock($log)) {
+      return implode(', ', array_map(fn (string $part) => $part . (RoundNames::isUsed($log) ? ' used' : ' left'), RoundNames::stockParts($log)));
+    }
     $amounts = [];
     foreach ($log->get('quantity')->referencedEntities() as $quantity) {
       $label = (string) $quantity->get('label')->value;
@@ -168,7 +270,10 @@ class RoundSummary {
       }
     }
     if ($this->isFrom($log, 'birds')) {
-      return lcfirst((string) $log->label());
+      $name = (string) $log->label();
+      return str_starts_with($name, RoundEditor::UNBANDED)
+        ? (string) $this->t('@number died, no band', ['@number' => array_sum(array_map(fn ($quantity) => (int) $quantity->get('value')->decimal, $log->get('quantity')->referencedEntities()))])
+        : lcfirst($name);
     }
     // A problem is named by how it starts, such as "Sick or hurt".
     return $amounts ? implode(', ', $amounts) : mb_strtolower(explode(':', (string) $log->label())[0]);
