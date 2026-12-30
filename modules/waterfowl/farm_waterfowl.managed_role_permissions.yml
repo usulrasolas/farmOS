@@ -1,0 +1,3 @@
+farm_waterfowl:
+  config_permissions:
+    - administer waterfowl

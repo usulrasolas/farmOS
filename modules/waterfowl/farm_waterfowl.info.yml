@@ -7,8 +7,11 @@ dependencies:
   - farm:farm_flag
   - farm:farm_group
   - farm:farm_harvest
+  - farm:farm_input
   - farm:farm_location
+  - farm:farm_material_type
   - farm:farm_observation
+  - farm:farm_quantity_material
   - farm:farm_quantity_standard
   - farm:farm_quick
   - farm:farm_unit

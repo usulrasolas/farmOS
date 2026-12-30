@@ -53,7 +53,7 @@
     const draftKey = `farmWaterfowl.${settings.uid}.draft`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => input.name.startsWith('flocks['));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;
@@ -66,12 +66,21 @@
     const storeQueue = (items) => localStorage.setItem(queueKey, JSON.stringify(items));
 
     /**
+     * Whether a feed is picked for an amount that is still blank.
+     *
+     * The feed used last is already picked, so by itself it isn't an entry.
+     */
+    function isUnused(input) {
+      return input.type === 'select-one' && form.elements[input.name.replace('[type]', '[amount]')].value.trim() === '';
+    }
+
+    /**
      * Get everything filled in, as a map of input name to value.
      */
     function getFields() {
       const fields = {};
       inputs.forEach((input) => {
-        if ((input.type !== 'radio' || input.checked) && input.value.trim() !== '') {
+        if ((input.type !== 'radio' || input.checked) && input.value.trim() !== '' && !isUnused(input)) {
           fields[input.name] = input.value;
         }
       });
@@ -80,18 +89,25 @@
 
     /**
      * Fill in the form from a map, and clear everything that isn't in it.
+     *
+     * Only a picked feed stays as it is, ready for the next round.
      */
     function setFields(fields) {
       inputs.forEach((input) => {
         if (input.type === 'radio') {
           input.checked = fields[input.name] === input.value;
         }
-        else {
+        else if (input.type !== 'select-one') {
           input.value = fields[input.name] ?? '';
+        }
+        else if (fields[input.name] !== undefined) {
+          input.value = fields[input.name];
+          // A feed that was taken off the list has to be picked again.
+          input.selectedIndex = Math.max(input.selectedIndex, 0);
         }
       });
       form.querySelectorAll('details').forEach((details) => {
-        details.open = inputs.some((input) => details.contains(input) && fields[input.name] !== undefined);
+        details.open = inputs.some((input) => details.contains(input) && (fields[input.name] !== undefined || (input.type === 'select-one' && input.value !== '')));
       });
       updateButton();
     }
@@ -99,18 +115,19 @@
     /**
      * Turn names such as flocks[5][problem][kind] into nested objects.
      */
-    function toFlocks(fields) {
+    function nest(fields) {
       const root = {};
       Object.entries(fields).forEach(([name, value]) => {
         const path = name.replaceAll(']', '').split('[');
         const last = path.pop();
         path.reduce((object, key) => (object[key] ??= {}), root)[last] = value;
       });
-      return root.flocks;
+      return root;
     }
 
     function updateButton() {
-      const count = Object.keys(getFields()).length;
+      // An amount and its feed are one entry.
+      const count = Object.keys(getFields()).filter((name) => !name.endsWith('[type]')).length;
       button.value = count ? Drupal.formatPlural(count, 'Save 1 entry', 'Save @count entries') : Drupal.t('Save');
     }
 
@@ -184,7 +201,9 @@
             setFields(item.fields);
             saveDraft();
             storeQueue(queue().filter((other) => other.round.id !== item.round.id));
-            notice = null;
+            // A box or a feed that is gone can't be filled in, so go on saying why.
+            const gone = Object.entries(item.fields).some(([name, value]) => !inputs.some((input) => input.name === name && input.value === value));
+            notice = gone ? { text: item.error } : null;
           }
           render();
         });
@@ -270,7 +289,7 @@
           uid: settings.uid,
           id: uuid(),
           timestamp: Math.floor(Date.now() / 1000),
-          flocks: toFlocks(fields),
+          ...nest(fields),
         },
       };
       try {

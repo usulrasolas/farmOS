@@ -31,9 +31,12 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
     'farm_flag',
     'farm_group',
     'farm_harvest',
+    'farm_input',
     'farm_inventory',
     'farm_land',
+    'farm_material_type',
     'farm_observation',
+    'farm_quantity_material',
     'farm_quantity_standard',
     'farm_unit',
     'farm_waterfowl',
@@ -48,10 +51,14 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
       'farm_flag',
       'farm_group',
       'farm_harvest',
+      'farm_input',
       'farm_land',
+      'farm_material_type',
       'farm_observation',
+      'farm_quantity_material',
       'farm_quantity_standard',
       'farm_unit',
+      'farm_waterfowl',
     ]);
     $this->installSchema('farm_waterfowl', ['farm_waterfowl_round']);
   }

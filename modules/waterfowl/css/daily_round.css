@@ -22,7 +22,7 @@
 }
 
 /* Keep the box being typed in clear of the title bar and the Save bar. */
-.daily-round__flock :is(input, textarea, summary) {
+.daily-round__flock :is(input, select, textarea, summary) {
   scroll-margin-block: 6rem 9rem;
 }
 
@@ -45,23 +45,60 @@
   margin-block-end: 0.75rem;
 }
 
+/* A gap, because the theme takes away the margins between the groups. */
+.daily-round__feed > .fieldset__wrapper {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+}
+
+/* An amount, and beside it the feed. */
+.daily-round__feeding {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0.5rem;
+}
+
+/* No box of its own, so that the second feed lines up with the first. */
+.daily-round__feed .daily-round__more {
+  margin-block: 0.25rem 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.daily-round__more > .claro-details__wrapper {
+  margin: 0;
+  padding: 0;
+}
+
+.daily-round__more > summary {
+  margin-inline-start: -1rem;
+}
+
 /* Long and short titles share a row, so line the boxes up at the bottom. */
+.daily-round__feed .form-item,
 .daily-round__eggs .form-item {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
 }
 
-.daily-round__flock input[type="text"] {
+.daily-round__flock :is(input[type="text"], select) {
   width: 100%;
   min-height: 3rem;
 }
 
 /* Text under 16px makes an iPhone zoom in when the box is tapped. */
-.daily-round__flock input[inputmode="numeric"] {
+.daily-round__flock input[inputmode] {
   font-size: 1.375rem;
   font-weight: 600;
   text-align: center;
+}
+
+/* The same goes for a list to pick from. */
+.daily-round__flock select {
+  max-width: none;
+  font-size: 1rem;
 }
 
 .daily-round__problem {

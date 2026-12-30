@@ -17,8 +17,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_quick\Traits\QuickQuantityTrait;
+use Drupal\fraction\Fraction;
 use Drupal\log\Entity\Log;
 use Drupal\log\Entity\LogInterface;
+use Drupal\quantity\Entity\QuantityInterface;
 
 /**
  * Saves daily rounds as logs.
@@ -28,6 +30,12 @@ use Drupal\log\Entity\LogInterface;
  * [
  *   'id' => 'a UUID that is new for each round',
  *   'timestamp' => 1767052800,
+ *   'feed' => [
+ *     (key from FeedGroups) => [
+ *       ['amount' => '40.5', 'type' => 'Waterfowl'],
+ *       ['amount' => '5', 'type' => 'Scratch'],
+ *     ],
+ *   ],
  *   'flocks' => [
  *     (flock asset ID) => [
  *       'table' => '12',
@@ -75,6 +83,7 @@ class RoundRecorder {
     protected AccountInterface $currentUser,
     protected TimeInterface $time,
     protected AssetLocationInterface $assetLocation,
+    protected FeedGroups $feedGroups,
   ) {}
 
   /**
@@ -104,7 +113,7 @@ class RoundRecorder {
     if (!is_string($id) || !Uuid::isValid($id)) {
       $this->refuse($this->t('This round has no valid ID.'));
     }
-    $entries = $this->validate($round['flocks'] ?? NULL);
+    ['feed' => $feed, 'flocks' => $entries] = $this->validate($round);
 
     // Phone clocks can be wrong, and farmOS ignores logs dated in the future.
     $now = $this->time->getCurrentTime();
@@ -123,9 +132,12 @@ class RoundRecorder {
         $transaction->rollBack();
         return [];
       }
-      $logs = [];
+      $logs = array_map(fn (array $entry) => $this->createFeedLog($entry, $timestamp), $feed);
       foreach ($entries as $entry) {
         array_push($logs, ...$this->createLogs($entry, $timestamp));
+      }
+      if ($feed) {
+        $this->feedGroups->remember(array_map(fn (array $entry) => array_column($entry['rows'], 'type', 'row'), array_column($feed, NULL, 'key')));
       }
       return $logs;
     }
@@ -136,17 +148,20 @@ class RoundRecorder {
   }
 
   /**
-   * Check a round's flocks and drop everything that was left blank.
+   * Check a round and drop everything that was left blank.
    *
-   * @param mixed $flocks
-   *   Values keyed by flock asset ID.
+   * @param array $round
+   *   The round, as described on this class. Only feed and flocks are checked.
    *
    * @return array
-   *   A list of arrays with keys flock, eggs, count and problem.
+   *   An array with two lists. The arrays in "feed" have the keys key, group
+   *   and rows. Those in "flocks" have the keys flock, eggs, count and problem.
    *
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    */
-  public function validate(mixed $flocks): array {
+  public function validate(array $round): array {
+    $feed = $this->feed($round['feed'] ?? NULL);
+    $flocks = $round['flocks'] ?? NULL;
     $entries = [];
     foreach (is_array($flocks) ? $flocks : [] as $asset_id => $values) {
       $flock = $this->entityTypeManager->getStorage('asset')->load($asset_id);
@@ -170,10 +185,55 @@ class RoundRecorder {
         ];
       }
     }
-    if (!$entries) {
+    if (!$entries && !$feed) {
       $this->refuse($this->t('Nothing was entered.'));
     }
-    return $entries;
+    return ['feed' => $feed, 'flocks' => $entries];
+  }
+
+  /**
+   * Read the feed, without the rows that have no amount.
+   *
+   * The form shows the feed used last as already picked, so a feed without an
+   * amount doesn't mean that anything was fed.
+   */
+  protected function feed(mixed $feed): array {
+    $groups = $this->feedGroups->load();
+    $feeds = $this->feedGroups->feeds();
+    $entries = [];
+    foreach (is_array($feed) ? $feed : [] as $key => $rows) {
+      // Older pages sent only an amount.
+      foreach (is_array($rows) ? $rows : [['amount' => $rows]] as $row => $values) {
+        $amount = is_array($values) ? $values['amount'] ?? NULL : $values;
+        $type = is_array($values) ? $values['type'] ?? '' : '';
+        $amount = is_string($amount) ? trim($amount) : $amount;
+        if ($amount === NULL || $amount === '') {
+          continue;
+        }
+        if (!isset($groups[$key]) || ($type !== '' && !in_array($type, $feeds, TRUE))) {
+          $this->refuse($this->t('The feed settings changed after this was entered. Reload the page and enter this feed again: @feed', [
+            '@feed' => implode(' ', array_filter([$amount, $type], fn (mixed $value) => is_scalar($value) && $value !== '')),
+          ]));
+        }
+        if (!is_string($amount) || !preg_match('/^(\d{1,5}(\.\d{0,3})?|\.\d{1,3})$/D', $amount)) {
+          $this->refuse($this->t('Feed for @group must be a number from 0 to @max, such as 12.5.', [
+            '@group' => $groups[$key]['name'],
+            '@max' => self::MAX_NUMBER,
+          ]));
+        }
+        if ($type === '') {
+          $this->refuse($this->t('Pick which feed @group had.', ['@group' => $groups[$key]['name']]));
+        }
+        $entries[$key] ??= ['key' => $key, 'group' => $groups[$key], 'rows' => []];
+        $entries[$key]['rows'][] = [
+          'row' => $row,
+          'type' => $type,
+          // Tidy up amounts such as 007, 12. and .50.
+          'amount' => rtrim(rtrim(sprintf('%.3F', (float) $amount), '0'), '.'),
+        ];
+      }
+    }
+    return array_values($entries);
   }
 
   /**
@@ -230,6 +290,30 @@ class RoundRecorder {
   }
 
   /**
+   * Create the log for one feeding group.
+   */
+  protected function createFeedLog(array $entry, int $timestamp): LogInterface {
+    ['group' => $group, 'rows' => $rows] = $entry;
+    $quantities = [];
+    foreach ($rows as ['type' => $type, 'amount' => $amount]) {
+      $fraction = Fraction::createFromDecimal($amount);
+      $quantities[] = $this->createQuantity([
+        'type' => 'material',
+        'measure' => FeedGroups::UNITS[$group['unit']] ?? 'count',
+        'label' => 'Feed',
+        'value' => [
+          'numerator' => $fraction->getNumerator(),
+          'denominator' => $fraction->getDenominator(),
+        ],
+        'units' => $group['unit'],
+        'material_type' => [$this->createOrLoadTerm($type, 'material_type')],
+      ]);
+    }
+    $summary = implode(', ', array_map(fn (array $row) => "{$row['amount']} {$group['unit']} {$row['type']}", $rows));
+    return $this->saveLog('input', "Feed: {$group['name']}, $summary", $group['flocks'], $timestamp, $quantities);
+  }
+
+  /**
    * Create the logs for one flock.
    *
    * @return \Drupal\log\Entity\LogInterface[]
@@ -243,15 +327,15 @@ class RoundRecorder {
       $summary = implode(', ', array_map(fn (string $grade, int $number) => "$number $grade", array_keys($eggs), $eggs));
       $quantities = [];
       foreach ($eggs as $grade => $number) {
-        $quantities[] = [self::GRADES[$grade], $number, 'eggs'];
+        $quantities[] = $this->countQuantity(self::GRADES[$grade], $number, 'eggs');
       }
-      $logs[] = $this->saveLog('harvest', "Eggs: {$flock->label()}, $summary", $flock, $timestamp, $quantities);
+      $logs[] = $this->saveLog('harvest', "Eggs: {$flock->label()}, $summary", [$flock], $timestamp, $quantities);
     }
 
     // The count is an estimate. It has no inventory adjustment, because the
     // records of the banded birds are what the farm goes by.
     if ($count !== NULL) {
-      $logs[] = $this->saveLog('observation', "Estimated count: {$flock->label()}, about $count", $flock, $timestamp, [['Estimated birds', $count, 'birds']]);
+      $logs[] = $this->saveLog('observation', "Estimated count: {$flock->label()}, about $count", [$flock], $timestamp, [$this->countQuantity('Estimated birds', $count, 'birds')]);
     }
 
     // A problem is left pending, so that it stays on the list of open tasks.
@@ -262,9 +346,9 @@ class RoundRecorder {
       $logs[] = $this->saveLog(
         'observation',
         "$title: {$flock->label()}" . ($has_band ? ", band {$problem['band']}" : ''),
-        $flock,
+        [$flock],
         $timestamp,
-        $problem['number'] === NULL ? [] : [[$label, $problem['number'], 'birds']],
+        $problem['number'] === NULL ? [] : [$this->countQuantity($label, $problem['number'], 'birds')],
         [
           'status' => 'pending',
           'flag' => ['priority'],
@@ -279,30 +363,39 @@ class RoundRecorder {
   }
 
   /**
+   * Create a quantity that counts something.
+   */
+  protected function countQuantity(string $label, int $number, string $units): QuantityInterface {
+    return $this->createQuantity([
+      'type' => 'standard',
+      'measure' => 'count',
+      'label' => $label,
+      // As a fraction, because createQuantity() drops a plain zero.
+      'value' => ['numerator' => $number, 'denominator' => 1],
+      'units' => $units,
+    ]);
+  }
+
+  /**
    * Save one log.
+   *
+   * Flocks that share a log may be in different pens, so the log gets a
+   * location only when it is about a single flock.
    *
    * This doesn't use QuickLogTrait::createLog(), which queues one message per
    * log. Rounds sent in the background would pile those up.
    */
-  protected function saveLog(string $type, string $name, AssetInterface $flock, int $timestamp, array $quantities, array $values = []): LogInterface {
+  protected function saveLog(string $type, string $name, array $flocks, int $timestamp, array $quantities, array $values = []): LogInterface {
     $log = Log::create($values + [
       'type' => $type,
       'name' => $this->trimString($name, 255),
       'timestamp' => $timestamp,
-      'asset' => [$flock],
-      'location' => $this->assetLocation->getLocation($flock, $timestamp),
+      'asset' => $flocks,
+      'location' => count($flocks) === 1 ? $this->assetLocation->getLocation($flocks[0], $timestamp) : [],
+      'quantity' => $quantities,
       'status' => 'done',
       'quick' => [$this->getQuickId()],
     ]);
-    foreach ($quantities as [$label, $number, $units]) {
-      $log->get('quantity')->appendItem($this->createQuantity([
-        'measure' => 'count',
-        'label' => $label,
-        // As a fraction, because createQuantity() drops a plain zero.
-        'value' => ['numerator' => $number, 'denominator' => 1],
-        'units' => $units,
-      ], $type));
-    }
     $violations = $log->validate();
     if ($violations->count() > 0) {
       throw new EntityMalformedException("The log '$name' failed validation: {$violations->get(0)->getPropertyPath()}: {$violations->get(0)->getMessage()}");

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\farm_waterfowl\FunctionalJavascript;
 
+use Behat\Mink\Element\NodeElement;
 use Drupal\FunctionalJavascriptTests\DrupalSelenium2Driver;
 use Drupal\Tests\farm_test\FunctionalJavascript\FarmWebDriverTestBase;
 use Drupal\asset\Entity\Asset;
@@ -148,6 +149,106 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->saveEggs('1');
     $this->waitForStatus('Saved 1 record');
     $this->assertSame(1, $this->logCount());
+  }
+
+  /**
+   * Put the flock in a feeding group, and open the form.
+   */
+  protected function openWithFeed(string $unit = 'lb', array $feeds = ['Waterfowl', 'Scratch']): void {
+    \Drupal::configFactory()->getEditable('farm_waterfowl.settings')
+      ->set('feeds', $feeds)
+      ->set('feed_groups', [['flocks' => [(int) explode(']', substr($this->eggs, strlen('flocks[')))[0]], 'unit' => $unit]])
+      ->save();
+    $this->drupalGet('quick/daily_round');
+  }
+
+  /**
+   * Find a feed box by row and by the end of its name.
+   */
+  protected function feedField(int $row, string $name): NodeElement {
+    $field = $this->getSession()->getPage()->find('css', ".daily-round__feed [name$='[$row][$name]']");
+    $this->assertNotNull($field);
+    return $field;
+  }
+
+  /**
+   * Get the text of the Save button.
+   */
+  protected function buttonText(): string {
+    return $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->getValue();
+  }
+
+  /**
+   * The feed used last stays picked, and isn't an entry by itself.
+   */
+  public function testFeedStaysPicked(): void {
+    $this->openWithFeed();
+    $this->assertSame('', $this->feedField(0, 'type')->getValue());
+    $this->feedField(0, 'type')->selectOption('Scratch');
+    $this->assertSame('Save', $this->buttonText());
+    $this->feedField(0, 'amount')->setValue('40');
+    $this->assertSame('Save 1 entry', $this->buttonText());
+    $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Feed: Farm ducks, 40 lb Scratch');
+
+    // The page is ready for the next round.
+    $this->assertSame('', $this->feedField(0, 'amount')->getValue());
+    $this->assertSame('Scratch', $this->feedField(0, 'type')->getValue());
+    $this->assertSame('Save', $this->buttonText());
+
+    // So is a new page, which has nothing to restore and nothing to save.
+    $this->drupalGet('quick/daily_round');
+    $this->assertSame('Scratch', $this->feedField(0, 'type')->getValue());
+    $this->assertSession()->pageTextNotContains('not saved yet');
+    $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Nothing to save yet');
+
+    // A second feed goes in the same log, and its box is open next time.
+    $this->assertFalse($this->feedField(1, 'amount')->isVisible());
+    $this->getSession()->getPage()->find('css', '.daily-round__more summary')->click();
+    $this->feedField(0, 'amount')->setValue('41');
+    $this->feedField(1, 'amount')->setValue('5');
+    $this->feedField(1, 'type')->selectOption('Waterfowl');
+    $this->assertSame('Save 2 entries', $this->buttonText());
+    $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Feed: Farm ducks, 41 lb Scratch, 5 lb Waterfowl');
+    $this->assertSame(2, $this->logCount());
+    $this->assertTrue($this->feedField(1, 'amount')->isVisible());
+  }
+
+  /**
+   * When a feed box is gone, the amount typed in it isn't lost silently.
+   */
+  public function testChangedFeedSettings(): void {
+    $this->openWithFeed();
+    $this->feedField(0, 'amount')->setValue('41.5');
+    $this->feedField(0, 'type')->selectOption('Scratch');
+    \Drupal::configFactory()->getEditable('farm_waterfowl.settings')->set('feed_groups.0.unit', 'kg')->save();
+    $this->saveEggs('13');
+    $this->waitForStatus('enter this feed again: 41.5 Scratch');
+    $this->assertSame(0, $this->logCount());
+
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus('enter this feed again: 41.5 Scratch');
+    $this->getSession()->getPage()->pressButton('Change it');
+    $this->assertSame('13', $this->eggValue());
+    $this->waitForStatus('enter this feed again: 41.5 Scratch');
+    $this->assertSame('', $this->feedField(0, 'amount')->getValue());
+  }
+
+  /**
+   * When a feed is off the list, its amount comes back without a feed.
+   */
+  public function testRemovedFeed(): void {
+    $this->openWithFeed();
+    $this->feedField(0, 'amount')->setValue('41.5');
+    $this->feedField(0, 'type')->selectOption('Scratch');
+    $this->openWithFeed('lb', ['Waterfowl']);
+    $this->assertSame('41.5', $this->feedField(0, 'amount')->getValue());
+    $this->assertSame('', $this->feedField(0, 'type')->getValue());
+    $this->getSession()->getPage()->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Pick which feed Farm ducks had');
+    $this->assertSame(0, $this->logCount());
   }
 
   /**

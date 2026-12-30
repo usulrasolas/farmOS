@@ -1,0 +1,4 @@
+farm_waterfowl.settings:
+  base_route: farm.setup.settings
+  route_name: farm_waterfowl.settings
+  title: 'Waterfowl'
