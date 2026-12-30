@@ -1,17 +1,25 @@
 name: Waterfowl
-description: Phone-friendly daily round form for waterfowl flocks.
+description: Phone-friendly daily round and incubation forms for waterfowl flocks.
 type: module
 package: farmOS Contrib
 core_version_requirement: ^11
 dependencies:
+  - drupal:options
+  - farm:asset
+  - farm:farm_animal
+  - farm:farm_animal_type
+  - farm:farm_entity
   - farm:farm_flag
   - farm:farm_group
   - farm:farm_harvest
   - farm:farm_input
+  - farm:farm_inventory
   - farm:farm_location
   - farm:farm_material_type
   - farm:farm_observation
+  - farm:farm_parent
   - farm:farm_quantity_material
   - farm:farm_quantity_standard
   - farm:farm_quick
   - farm:farm_unit
+  - log:log

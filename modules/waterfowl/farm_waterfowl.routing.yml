@@ -7,6 +7,23 @@ farm_waterfowl.round:
     _permission: 'access asset collection,create harvest log,create observation log'
     _csrf_request_header_token: 'TRUE'
 
+farm_waterfowl.incubation:
+  path: '/farm/waterfowl/incubation'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\RoundController::saveIncubation'
+  methods: [POST]
+  requirements:
+    _permission: 'access asset collection,create egg_batch asset,create animal asset,create incubation log'
+    _csrf_request_header_token: 'TRUE'
+
+farm_waterfowl.hatches:
+  path: '/farm/waterfowl/hatches'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\HatchController::results'
+    _title: 'Hatch results'
+  requirements:
+    _permission: 'access asset collection,access log collection'
+
 farm_waterfowl.settings:
   path: '/farm/settings/waterfowl'
   defaults:

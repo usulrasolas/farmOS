@@ -1,0 +1,10 @@
+langcode: en
+status: true
+dependencies:
+  enforced:
+    module:
+      - farm_waterfowl
+id: egg_batch
+label: 'Egg batch'
+description: ''
+new_revision: true

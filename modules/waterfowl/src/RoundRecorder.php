@@ -5,22 +5,13 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl;
 
 use Drupal\Component\Datetime\TimeInterface;
-use Drupal\Component\Utility\Html;
-use Drupal\Component\Uuid\Uuid;
 use Drupal\Core\Database\Connection;
-use Drupal\Core\Database\IntegrityConstraintViolationException;
-use Drupal\Core\Entity\EntityMalformedException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
-use Drupal\Core\StringTranslation\StringTranslationTrait;
-use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_location\AssetLocationInterface;
-use Drupal\farm_quick\Traits\QuickQuantityTrait;
 use Drupal\fraction\Fraction;
-use Drupal\log\Entity\Log;
 use Drupal\log\Entity\LogInterface;
-use Drupal\quantity\Entity\QuantityInterface;
 
 /**
  * Saves daily rounds as logs.
@@ -53,15 +44,7 @@ use Drupal\quantity\Entity\QuantityInterface;
  * ]
  * @endcode
  */
-class RoundRecorder {
-
-  use QuickQuantityTrait;
-  use StringTranslationTrait;
-
-  /**
-   * Largest number accepted, to catch slips such as a repeated digit.
-   */
-  public const int MAX_NUMBER = 99999;
+class RoundRecorder extends RecorderBase {
 
   /**
    * Egg grades and their quantity labels. Reports rely on these labels.
@@ -78,16 +61,18 @@ class RoundRecorder {
   public const array PROBLEMS = ['died', 'sick', 'other'];
 
   public function __construct(
-    protected Connection $database,
-    protected EntityTypeManagerInterface $entityTypeManager,
-    protected AccountInterface $currentUser,
-    protected TimeInterface $time,
+    Connection $database,
+    EntityTypeManagerInterface $entity_type_manager,
+    AccountInterface $current_user,
+    TimeInterface $time,
     protected AssetLocationInterface $assetLocation,
     protected FeedGroups $feedGroups,
-  ) {}
+  ) {
+    parent::__construct($database, $entity_type_manager, $current_user, $time);
+  }
 
   /**
-   * The quick form ID recorded on each log.
+   * {@inheritdoc}
    */
   public function getQuickId(): string {
     return 'daily_round';
@@ -96,9 +81,8 @@ class RoundRecorder {
   /**
    * Save a round.
    *
-   * Everything is saved in one transaction whose first step claims the round's
-   * ID in a table where IDs are unique. So a round is saved completely or not
-   * at all, and at most once, however often it is sent.
+   * A round is saved completely or not at all, and at most once, however often
+   * it is sent.
    *
    * @param array $round
    *   The round, as described on this class.
@@ -109,29 +93,10 @@ class RoundRecorder {
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    */
   public function record(array $round): array {
-    $id = $round['id'] ?? NULL;
-    if (!is_string($id) || !Uuid::isValid($id)) {
-      $this->refuse($this->t('This round has no valid ID.'));
-    }
+    $id = $this->checkId($round);
     ['feed' => $feed, 'flocks' => $entries] = $this->validate($round);
-
-    // Phone clocks can be wrong, and farmOS ignores logs dated in the future.
-    $now = $this->time->getCurrentTime();
-    $timestamp = is_int($round['timestamp'] ?? NULL) && $round['timestamp'] > 0 ? min($round['timestamp'], $now) : $now;
-
-    $transaction = $this->database->startTransaction();
-    try {
-      try {
-        $this->database->insert('farm_waterfowl_round')->fields([
-          'id' => strtolower($id),
-          'uid' => $this->currentUser->id(),
-          'created' => $now,
-        ])->execute();
-      }
-      catch (IntegrityConstraintViolationException) {
-        $transaction->rollBack();
-        return [];
-      }
+    $timestamp = $this->checkTime($round);
+    return $this->saveOnce($id, function () use ($feed, $entries, $timestamp) {
       $logs = array_map(fn (array $entry) => $this->createFeedLog($entry, $timestamp), $feed);
       foreach ($entries as $entry) {
         array_push($logs, ...$this->createLogs($entry, $timestamp));
@@ -140,11 +105,7 @@ class RoundRecorder {
         $this->feedGroups->remember(array_map(fn (array $entry) => array_column($entry['rows'], 'type', 'row'), array_column($feed, NULL, 'key')));
       }
       return $logs;
-    }
-    catch (\Throwable $e) {
-      $transaction->rollBack();
-      throw $e;
-    }
+    });
   }
 
   /**
@@ -171,10 +132,10 @@ class RoundRecorder {
       $values = is_array($values) ? $values : [];
       $eggs = [];
       foreach (self::GRADES as $grade => $label) {
-        $eggs[$grade] = $this->number($values[$grade] ?? NULL, $flock, $label);
+        $eggs[$grade] = $this->number($values[$grade] ?? NULL, (string) $flock->label(), $label);
       }
       $eggs = array_filter($eggs, fn (?int $number) => $number !== NULL);
-      $count = $this->number($values['count'] ?? NULL, $flock, 'Estimated birds');
+      $count = $this->number($values['count'] ?? NULL, (string) $flock->label(), 'Estimated birds');
       $problem = $this->problem($values['problem'] ?? NULL, $flock);
       if ($eggs || $count !== NULL || $problem) {
         $entries[] = [
@@ -237,34 +198,6 @@ class RoundRecorder {
   }
 
   /**
-   * Refuse the round, with a message for the user.
-   */
-  protected function refuse(TranslatableMarkup $message): never {
-    throw new InvalidRoundException(Html::decodeEntities((string) $message));
-  }
-
-  /**
-   * Read a whole number, or NULL if it was left blank.
-   */
-  protected function number(mixed $value, AssetInterface $flock, string $label): ?int {
-    if (is_int($value)) {
-      $value = (string) $value;
-    }
-    $value = is_string($value) ? trim($value) : $value;
-    if ($value === NULL || $value === '') {
-      return NULL;
-    }
-    if (!is_string($value) || !ctype_digit($value) || strlen(ltrim($value, '0')) > 5) {
-      $this->refuse($this->t('@label for @flock must be a whole number from 0 to @max.', [
-        '@label' => $label,
-        '@flock' => $flock->label(),
-        '@max' => self::MAX_NUMBER,
-      ]));
-    }
-    return (int) $value;
-  }
-
-  /**
    * Read a problem, or NULL if there is none.
    */
   protected function problem(mixed $problem, AssetInterface $flock): ?array {
@@ -276,7 +209,7 @@ class RoundRecorder {
       }
       $problem[$key] = trim($value);
     }
-    $problem['number'] = $this->number($problem['number'] ?? NULL, $flock, 'Number of birds');
+    $problem['number'] = $this->number($problem['number'] ?? NULL, (string) $flock->label(), 'Number of birds');
     if ($problem['kind'] === '') {
       if ($problem['band'] === '' && $problem['note'] === '' && $problem['number'] === NULL) {
         return NULL;
@@ -363,45 +296,20 @@ class RoundRecorder {
   }
 
   /**
-   * Create a quantity that counts something.
-   */
-  protected function countQuantity(string $label, int $number, string $units): QuantityInterface {
-    return $this->createQuantity([
-      'type' => 'standard',
-      'measure' => 'count',
-      'label' => $label,
-      // As a fraction, because createQuantity() drops a plain zero.
-      'value' => ['numerator' => $number, 'denominator' => 1],
-      'units' => $units,
-    ]);
-  }
-
-  /**
    * Save one log.
    *
    * Flocks that share a log may be in different pens, so the log gets a
    * location only when it is about a single flock.
-   *
-   * This doesn't use QuickLogTrait::createLog(), which queues one message per
-   * log. Rounds sent in the background would pile those up.
    */
   protected function saveLog(string $type, string $name, array $flocks, int $timestamp, array $quantities, array $values = []): LogInterface {
-    $log = Log::create($values + [
+    return $this->createLog($values + [
       'type' => $type,
       'name' => $this->trimString($name, 255),
       'timestamp' => $timestamp,
       'asset' => $flocks,
       'location' => count($flocks) === 1 ? $this->assetLocation->getLocation($flocks[0], $timestamp) : [],
       'quantity' => $quantities,
-      'status' => 'done',
-      'quick' => [$this->getQuickId()],
     ]);
-    $violations = $log->validate();
-    if ($violations->count() > 0) {
-      throw new EntityMalformedException("The log '$name' failed validation: {$violations->get(0)->getPropertyPath()}: {$violations->get(0)->getMessage()}");
-    }
-    $log->save();
-    return $log;
   }
 
 }

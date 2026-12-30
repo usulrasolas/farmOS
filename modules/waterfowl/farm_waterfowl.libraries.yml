@@ -8,3 +8,14 @@ daily_round:
     - core/drupal
     - core/drupalSettings
     - core/once
+incubation:
+  js:
+    js/incubation.js: { }
+  dependencies:
+    - core/drupalSettings
+    - core/once
+    - farm_waterfowl/daily_round
+hatch_results:
+  css:
+    theme:
+      css/hatch_results.css: { }

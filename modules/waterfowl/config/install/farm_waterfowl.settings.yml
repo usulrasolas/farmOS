@@ -5,3 +5,15 @@ feeds:
   - Scratch
   - Fancy-Scratch
 feed_groups: { }
+# Days are counted from the day the eggs are set. See the README for sources.
+breeds:
+  - { name: 'Call duck', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'Mixed farm duck', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'Golden 300', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'Rouen', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'Runner', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'Swedish', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'White Layer', candle: 7, lockdown: 25, hatch: 28 }
+  - { name: 'Toulouse goose', candle: 7, lockdown: 27, hatch: 30 }
+  - { name: 'Dewlap Toulouse goose', candle: 7, lockdown: 27, hatch: 30 }
+incubators: { }

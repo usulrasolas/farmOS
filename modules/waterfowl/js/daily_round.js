@@ -1,6 +1,8 @@
 /**
  * @file
- * Sends the daily round in the background and keeps it until it is saved.
+ * Sends a form in the background and keeps it until it is saved.
+ *
+ * The daily round and the incubation form use this. Each has its own storage.
  *
  * Pressing Save first writes the round to this phone's storage, and only then
  * sends it. The round is deleted from the phone only when the server answers
@@ -49,11 +51,13 @@
 
   function start(form) {
     const settings = drupalSettings.farmWaterfowl;
-    const queueKey = `farmWaterfowl.${settings.uid}.queue`;
-    const draftKey = `farmWaterfowl.${settings.uid}.draft`;
+    const store = `farmWaterfowl.${settings.uid}${settings.store ? `.${settings.store}` : ''}`;
+    const queueKey = `${store}.queue`;
+    const draftKey = `${store}.draft`;
+    const noticeKey = `${store}.notice`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks)\[/.test(input.name));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;
@@ -65,13 +69,17 @@
     const queue = () => read(queueKey, []);
     const storeQueue = (items) => localStorage.setItem(queueKey, JSON.stringify(items));
 
+    const isTick = (input) => input.type === 'radio' || input.type === 'checkbox';
+
+    const isFeedPicker = (input) => input.type === 'select-one' && input.name.endsWith('[type]');
+
     /**
      * Whether a feed is picked for an amount that is still blank.
      *
      * The feed used last is already picked, so by itself it isn't an entry.
      */
     function isUnused(input) {
-      return input.type === 'select-one' && form.elements[input.name.replace('[type]', '[amount]')].value.trim() === '';
+      return isFeedPicker(input) && form.elements[input.name.replace('[type]', '[amount]')].value.trim() === '';
     }
 
     /**
@@ -80,7 +88,7 @@
     function getFields() {
       const fields = {};
       inputs.forEach((input) => {
-        if ((input.type !== 'radio' || input.checked) && input.value.trim() !== '' && !isUnused(input)) {
+        if ((!isTick(input) || input.checked) && input.value.trim() !== '' && !isUnused(input)) {
           fields[input.name] = input.value;
         }
       });
@@ -94,10 +102,10 @@
      */
     function setFields(fields) {
       inputs.forEach((input) => {
-        if (input.type === 'radio') {
+        if (isTick(input)) {
           input.checked = fields[input.name] === input.value;
         }
-        else if (input.type !== 'select-one') {
+        else if (!isFeedPicker(input)) {
           input.value = fields[input.name] ?? '';
         }
         else if (fields[input.name] !== undefined) {
@@ -107,7 +115,7 @@
         }
       });
       form.querySelectorAll('details').forEach((details) => {
-        details.open = inputs.some((input) => details.contains(input) && (fields[input.name] !== undefined || (input.type === 'select-one' && input.value !== '')));
+        details.open = inputs.some((input) => details.contains(input) && (fields[input.name] !== undefined || (isFeedPicker(input) && input.value !== '')));
       });
       updateButton();
     }
@@ -212,6 +220,24 @@
     }
 
     /**
+     * Load the page again, because what was saved changes what is on it.
+     *
+     * This waits while there is something in the form.
+     */
+    function reload() {
+      if (!settings.reload || !notice?.logs || queue().length || Object.keys(getFields()).length) {
+        return;
+      }
+      try {
+        sessionStorage.setItem(noticeKey, JSON.stringify(notice));
+      }
+      catch (e) {
+        // The page then loads without saying what was saved.
+      }
+      window.location.reload();
+    }
+
+    /**
      * Send one round. Throws if it isn't known whether the server saved it.
      */
     async function send(item) {
@@ -270,6 +296,7 @@
       }
       sending = false;
       render();
+      reload();
     }
 
     form.addEventListener('submit', (event) => {
@@ -321,12 +348,25 @@
       }
     });
 
+    try {
+      notice = JSON.parse(sessionStorage.getItem(noticeKey));
+      sessionStorage.removeItem(noticeKey);
+    }
+    catch (e) {
+      // There is nothing to show.
+    }
+    const reloaded = notice !== null;
     const draft = read(draftKey, null);
     if (draft) {
       setFields(draft);
       notice = { text: Drupal.t('What you typed earlier is still here. It is not saved yet.') };
     }
-    flush();
+    if (reloaded && !queue().length) {
+      render();
+    }
+    else {
+      flush();
+    }
   }
 
   Drupal.behaviors.farmWaterfowlDailyRound = {
