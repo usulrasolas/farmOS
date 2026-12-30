@@ -178,7 +178,7 @@ class SalesTest extends WaterfowlTestBase {
    */
   public function testNotOnRecord(): void {
     $assets = count(Asset::loadMultiple());
-    $logs = $this->sell(['young' => ['who' => 'other', 'number' => '4'], 'birds' => ['number' => '1', 'price' => '25']]);
+    $logs = $this->sell(['young' => ['who' => 'other', 'number' => '4'], 'birds' => ['flock' => 'other', 'number' => '1', 'price' => '25']]);
     $this->assertSame(['Sold 4 young, not on record', 'Sold 1 adult bird, not on record, $25.00'], array_map(fn ($log) => $log->label(), $logs));
     $this->assertCount($assets, Asset::loadMultiple());
   }
@@ -290,7 +290,7 @@ class SalesTest extends WaterfowlTestBase {
     $this->add('1 to 3');
     $this->give(['bands' => '2', 'once' => '1']);
     $this->assertStringContainsString('Runner 2', $this->refused(['birds' => ['bands' => '1 to 3']]));
-    $this->assertStringContainsString('not on record', $this->refused(['birds' => ['number' => '1']]));
+    $this->assertStringContainsString('not on record', $this->refused(['birds' => ['flock' => 'other', 'number' => '1']]));
     $birds = \Drupal::service(BirdRecorder::class);
     try {
       $birds->record(['id' => self::ROUND_ID, 'change' => ['what' => 'sold', 'bands' => '2']]);

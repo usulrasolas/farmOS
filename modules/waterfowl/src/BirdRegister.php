@@ -17,9 +17,9 @@ use Drupal\log\Entity\LogInterface;
  * Reads which birds the farm has, and in which flock they are.
  *
  * A banded bird is an animal asset with an ID tag. Young without bands are one
- * animal asset with a head count. A flock has as many birds as it has banded
- * birds plus the head counts of the young in it. Daily counts are only compared
- * with that.
+ * animal asset with a head count, and so are all other birds without bands in a
+ * flock. A flock has as many birds as it has banded birds plus the head counts
+ * in it. Daily counts are only compared with that.
  */
 class BirdRegister {
 
@@ -29,6 +29,11 @@ class BirdRegister {
    * The quick form ID on the logs of band checks.
    */
   public const string CHECK = 'band_check';
+
+  /**
+   * The quick form ID on the logs that set how many birds a flock has.
+   */
+  public const string COUNT = 'flocks';
 
   /**
    * How many of the latest daily counts are compared, and how old they can be.
@@ -170,7 +175,56 @@ class BirdRegister {
   }
 
   /**
-   * Load the young that have no bands, with the one to ask about first on top.
+   * Check whether an animal is the head count of a flock's birds without bands.
+   *
+   * Young have a hatch date or a parent, or were moved from an incubator.
+   */
+  public function isFlockCount(AssetInterface $animal, int $now): bool {
+    return $animal->bundle() === 'animal'
+      && self::band($animal) === NULL
+      && !$animal->get('birthdate')->value
+      && $animal->get('parent')->isEmpty()
+      && $this->headCount($animal, $now) !== NULL
+      && $this->flock($animal, $now)
+      && !$this->steps($animal, ['brooder', 'outside', 'band']);
+  }
+
+  /**
+   * Load the head counts of birds without bands that aren't young.
+   *
+   * @return array
+   *   Arrays from read(), keyed by the ID of the flock they are directly in.
+   *   The number can be zero.
+   */
+  public function flockCounts(int $now): array {
+    $counts = [];
+    foreach ($this->animals(FALSE) as $animal) {
+      if ($this->isFlockCount($animal, $now)) {
+        $data = $this->read($animal, $now);
+        $counts[$data['flock']->id()] ??= $data;
+      }
+    }
+    return $counts;
+  }
+
+  /**
+   * Get a flock and the flocks inside it.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   The flocks.
+   */
+  public function inside(AssetInterface $flock, int $now): array {
+    return [
+      $flock,
+      ...array_values(array_filter(
+        $this->groupMembership->getGroupMembers([$flock], TRUE, $now),
+        fn (AssetInterface $member) => $member->bundle() === 'group',
+      )),
+    ];
+  }
+
+  /**
+   * Load the birds that have no bands, with the one to ask about first on top.
    *
    * @return array
    *   Arrays from read(), keyed by asset ID.
@@ -211,6 +265,7 @@ class BirdRegister {
    *   - flock: The flock they are in, or NULL.
    *   - stage: One of incubator, brooder and outside.
    *   - reminder: The pending log that asks to band them, or NULL.
+   *   - general: Whether these are a flock's birds without bands, not young.
    *   - stopped: Whether the user said not to band them.
    *   - due: When to ask about banding, or NULL to not ask.
    */
@@ -230,6 +285,7 @@ class BirdRegister {
       'number' => (int) $this->headCount($young, $now),
       'flock' => $this->flock($young, $now),
       'stage' => $this->stage($young),
+      'general' => $this->isFlockCount($young, $now),
       'reminder' => $reminder,
       'stopped' => $stopped && !$reminder,
       'due' => match (TRUE) {
@@ -382,7 +438,7 @@ class BirdRegister {
    *
    * Each count is compared with what was on record at that time, so that birds
    * sold or added since then don't matter. Only counts after the last band
-   * check are used.
+   * check are used, and after the number of birds was last entered.
    *
    * @return array|null
    *   An array with the keys short (birds the counts are short on average,
@@ -396,14 +452,21 @@ class BirdRegister {
     }
     $check = $this->lastCheck($flock, $now);
     $since = max($now - self::COUNT_DAYS * 86400, $check ? (int) $check->get('timestamp')->value : 0);
+    foreach ($this->flockLogs($flock, self::COUNT, $since, $now, 1) as $log) {
+      $since = (int) $log->get('timestamp')->value;
+    }
     $counts = [];
     $differences = [];
     foreach ($this->flockLogs($flock, 'daily_round', $since, $now) as $log) {
       foreach ($log->get('quantity')->referencedEntities() as $quantity) {
         if ($quantity->get('label')->value === RoundRecorder::COUNT && count($counts) < self::COUNTS) {
           $count = (int) $quantity->get('value')->decimal;
-          $counts[] = $count;
-          $differences[] = array_sum($this->total($flock, (int) $log->get('timestamp')->value, $now)) - $count;
+          $recorded = array_sum($this->total($flock, (int) $log->get('timestamp')->value, $now));
+          // Birds that weren't entered yet say nothing about missing birds.
+          if ($recorded) {
+            $counts[] = $count;
+            $differences[] = $recorded - $count;
+          }
         }
       }
     }
