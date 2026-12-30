@@ -145,6 +145,19 @@
   font-weight: 700;
 }
 
+/* What to give goes above its switch, so that neither squeezes the other. */
+.daily-round__care .form-type--checkbox {
+  flex-wrap: wrap;
+}
+
+.daily-round__care .form-type--checkbox .form-item__prefix {
+  flex-basis: 100%;
+}
+
+.daily-round .form-type--checkbox .form-checkbox {
+  flex-shrink: 0;
+}
+
 /* Long batch names wrap. */
 .daily-round__flock > legend > .fieldset__label {
   line-height: 1.3;

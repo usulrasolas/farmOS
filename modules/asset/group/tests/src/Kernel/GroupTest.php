@@ -1030,4 +1030,49 @@ class GroupTest extends KernelTestBase {
     $this->assertCorrectAssets([], $this->assetLocation->getAssetsByLocation([$locations[1]]), TRUE);
   }
 
+  /**
+   * Test that members of a sub-group follow the movements of the main group.
+   */
+  public function testNestedGroupLocation() {
+
+    // Create an animal in a sub-group, which is in a group.
+    $assets = [];
+    foreach (['animal' => 'animal', 'subgroup' => 'group', 'group' => 'group', 'first' => 'pasture', 'second' => 'pasture'] as $key => $type) {
+      $assets[$key] = Asset::create(['type' => $type, 'name' => $key]);
+      $assets[$key]->save();
+    }
+    $now = \Drupal::time()->getRequestTime();
+    foreach (['animal' => 'subgroup', 'subgroup' => 'group'] as $member => $group) {
+      Log::create([
+        'type' => 'test',
+        'status' => 'done',
+        'timestamp' => $now - 100,
+        'is_group_assignment' => TRUE,
+        'group' => [$assets[$group]],
+        'asset' => [$assets[$member]],
+      ])->save();
+    }
+
+    // Move the main group twice.
+    foreach (['first' => 50, 'second' => 20] as $location => $ago) {
+      Log::create([
+        'type' => 'test',
+        'status' => 'done',
+        'timestamp' => $now - $ago,
+        'is_movement' => TRUE,
+        'location' => [$assets[$location]],
+        'asset' => [$assets['group']],
+      ])->save();
+    }
+
+    // Confirm that everything in the group is in its location, at any depth.
+    $location_ids = fn (string $key, ?int $timestamp = NULL) => array_map(fn ($location) => $location->id(), $this->assetLocation->getLocation($assets[$key], $timestamp));
+    foreach (['group', 'subgroup', 'animal'] as $key) {
+      $this->assertEquals([$assets['second']->id()], $location_ids($key), $key);
+      $this->assertEquals([$assets['first']->id()], $location_ids($key, $now - 30), $key);
+    }
+    $this->assertCorrectAssets([$assets['group'], $assets['subgroup'], $assets['animal']], $this->assetLocation->getAssetsByLocation([$assets['second']]), TRUE);
+    $this->assertCorrectAssets([], $this->assetLocation->getAssetsByLocation([$assets['first']]), TRUE);
+  }
+
 }

@@ -166,6 +166,8 @@ class RoundRecorder extends RecorderBase {
     $entries = [];
     // The birds that died, to refuse one that is entered twice.
     $entered = [];
+    // How many without bands died, keyed by flock.
+    $taken = [];
     foreach (is_array($flocks) ? $flocks : [] as $asset_id => $values) {
       $flock = $this->entityTypeManager->getStorage('asset')->load($asset_id);
       if (!$flock || $flock->bundle() !== 'group' || !$flock->access('view', $this->currentUser)) {
@@ -180,7 +182,7 @@ class RoundRecorder extends RecorderBase {
       $count = $this->number($values['count'] ?? NULL, (string) $flock->label(), self::COUNT);
       $problem = $this->problem($values['problem'] ?? NULL, $flock);
       if ($problem && $problem['kind'] === 'died') {
-        $problem = $this->death($problem, $flock, $entered, $now);
+        $problem = $this->death($problem, $flock, $entered, $taken, $now);
       }
       if ($eggs || $count !== NULL || $problem) {
         $entries[] = [
@@ -209,7 +211,7 @@ class RoundRecorder extends RecorderBase {
       if ($values['status'] === 'died') {
         // From here on it is a death like any other.
         $problem = ['kind' => 'died', 'cause' => '', 'keep' => ''] + array_intersect_key($report, ['number' => 0, 'band' => 0, 'note' => 0]);
-        $entries[] = ['flock' => $report['flock'], 'eggs' => [], 'count' => NULL, 'problem' => $this->death($problem, $report['flock'], $entered, $now)];
+        $entries[] = ['flock' => $report['flock'], 'eggs' => [], 'count' => NULL, 'problem' => $this->death($problem, $report['flock'], $entered, $taken, $now)];
       }
       $open[] = ['status' => $values['status']] + $report;
     }
@@ -399,7 +401,7 @@ class RoundRecorder extends RecorderBase {
    *   BirdRecorder::saveDeath() and saveUnbandedDeath() take, and
    *   "open" says whether there is something left to report.
    */
-  protected function death(array $problem, AssetInterface $flock, array &$entered, int $now): array {
+  protected function death(array $problem, AssetInterface $flock, array &$entered, array &$taken, int $now): array {
     $cause = $problem['cause'];
     [$dead, $unknown] = $problem['band'] === '' ? [NULL, []] : $this->birdRecorder->checkDeath($problem['band'], $flock, $problem['note'], $entered, $now, $cause);
     $found = $dead ? count($dead['birds']) : 0;
@@ -412,7 +414,7 @@ class RoundRecorder extends RecorderBase {
     }
     $left = ($problem['number'] ?? ($problem['band'] === '' ? 1 : 0)) - $found;
     $without = $problem['keep'] === '' ? $left - count($unknown) : 0;
-    $unbanded = $without > 0 ? $this->birdRecorder->checkUnbandedDeath($flock, $without, $problem['note'], $now, $cause) : NULL;
+    $unbanded = $without > 0 ? $this->birdRecorder->checkUnbandedDeath($flock, $without, $problem['note'], $taken, $now, $cause) : NULL;
     $left -= $unbanded['number'] ?? 0;
     if (!$dead && !$unbanded) {
       return $problem;

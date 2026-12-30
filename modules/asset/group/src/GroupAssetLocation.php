@@ -53,9 +53,17 @@ class GroupAssetLocation extends AssetLocation implements AssetLocationInterface
     // Get the groups that this asset is assigned to.
     $groups = $this->groupMembership->getGroup($asset, $timestamp);
 
-    // If there are groups, iterate through them.
-    if (!empty($groups)) {
+    // Iterate through the groups, then the groups that they are assigned to,
+    // and so on. Remember which groups were checked, in case of a loop.
+    $checked = [];
+    while (!empty($groups)) {
+      $parent_groups = [];
       foreach ($groups as $group) {
+        if (isset($checked[$group->id()])) {
+          continue;
+        }
+        $checked[$group->id()] = TRUE;
+        $parent_groups = array_merge($parent_groups, $this->groupMembership->getGroup($group, $timestamp));
 
         // Get the latest movement log that references the group.
         $group_movement = parent::getMovementLog($group, $timestamp);
@@ -74,6 +82,7 @@ class GroupAssetLocation extends AssetLocation implements AssetLocationInterface
           $latest_timestamp = $group_movement_timestamp;
         }
       }
+      $groups = $parent_groups;
     }
 
     // Return the latest movement log.

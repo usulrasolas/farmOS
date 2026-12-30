@@ -84,6 +84,11 @@ class BirdRecorder extends RecorderBase {
   public const string CAUSE = 'loss_cause';
 
   /**
+   * How the name of the log that closes the record of young starts.
+   */
+  public const string FINISHED = 'None left without bands:';
+
+  /**
    * The fields of a log that changes the flock or the place of its assets.
    */
   protected const array MOVES = ['is_group_assignment', 'is_movement'];
@@ -642,12 +647,15 @@ class BirdRecorder extends RecorderBase {
    *   What saveUnbandedDeath() takes, or NULL if the flock has no birds without
    *   bands on record. The number is at most what is on record.
    */
-  public function checkUnbandedDeath(AssetInterface $flock, int $number, string $note, int $now, string $cause = ''): ?array {
+  public function checkUnbandedDeath(AssetInterface $flock, int $number, string $note, array &$taken, int $now, string $cause = ''): ?array {
     $data = $this->register->flockCounts($this->time->getCurrentTime())[$flock->id()] ?? NULL;
-    if (!$data || $data['number'] < 1 || !$data['young']->access('update', $this->currentUser)) {
+    $left = $data ? $data['number'] - ($taken[$flock->id()] ?? 0) : 0;
+    if ($left < 1 || !$data['young']->access('update', $this->currentUser)) {
       return NULL;
     }
-    return ['birds' => $data['young'], 'number' => min($number, $data['number']), 'timestamp' => $now, 'note' => $note, 'cause' => $cause ?: NULL];
+    $number = min($number, $left);
+    $taken[$flock->id()] = ($taken[$flock->id()] ?? 0) + $number;
+    return ['birds' => $data['young'], 'number' => $number, 'timestamp' => $now, 'note' => $note, 'cause' => $cause ?: NULL];
   }
 
   /**
@@ -666,6 +674,7 @@ class BirdRecorder extends RecorderBase {
    * Check that some birds can be changed.
    */
   protected function checkChange(array $birds, string $what, ?AssetInterface $flock, int $timestamp, string $note, array &$entered, int $now, string $why = ''): array {
+    $times = [$timestamp];
     foreach ($birds as $id => $bird) {
       if (!$bird->access('update', $this->currentUser)) {
         $this->refuse($this->t('You may not change @bird.', ['@bird' => $bird->label()]));
@@ -674,8 +683,9 @@ class BirdRecorder extends RecorderBase {
         $this->refuse($this->t('@bird is entered twice.', ['@bird' => $bird->label()]));
       }
       $entered[$id] = $what;
-      $timestamp = $this->afterLastMove($bird, $timestamp, $now);
+      $times[] = $this->afterLastMove($bird, $timestamp, $now);
     }
+    $timestamp = max($times);
     $held = $what === 'sold' ? $this->sales->birdHolds($birds, Holds::day($timestamp)) : [];
     $this->refuseHeld($held, $why);
     return ['birds' => $birds, 'what' => $what, 'flock' => $flock, 'timestamp' => $timestamp, 'note' => $note, 'held' => $held];
@@ -1062,7 +1072,7 @@ class BirdRecorder extends RecorderBase {
   protected function finishYoung(array $data, int $timestamp): void {
     $young = $data['young'];
     $log = $data['reminder'] ?? $this->createBandReminder($young, $timestamp);
-    $log->set('name', $this->trimString("None left without bands: {$young->label()}", 255));
+    $log->set('name', $this->trimString(self::FINISHED . " {$young->label()}", 255));
     // This log is older than the one that put them in a flock, so it needs a
     // later time to count as the last.
     $log->set('timestamp', max($timestamp, ($last = $this->lastMove($young)) ? $last + 1 : 0));

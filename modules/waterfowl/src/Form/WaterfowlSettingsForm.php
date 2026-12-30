@@ -216,6 +216,9 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       '#header' => [$this->t('What'), $this->t('Breed'), $this->t('From week'), $this->t('Price, $'), $this->t('For how many')],
     ];
     foreach ([...$this->config('farm_waterfowl.settings')->get('prices') ?? [], NULL, NULL, NULL] as $delta => $price) {
+      // A breed that was renamed or removed stays, because a blank one would
+      // turn this into the price for every breed.
+      $options = array_unique(array_filter([...$breeds, $price['breed'] ?? '']));
       $table[$delta] = [
         'kind' => [
           '#type' => 'select',
@@ -229,9 +232,9 @@ class WaterfowlSettingsForm extends ConfigFormBase {
           '#type' => 'select',
           '#title' => $this->t('Breed'),
           '#title_display' => 'invisible',
-          '#options' => array_combine($breeds, $breeds),
+          '#options' => array_combine($options, $options),
           '#empty_option' => $this->t('Any'),
-          '#default_value' => in_array($price['breed'] ?? '', $breeds, TRUE) ? $price['breed'] : '',
+          '#default_value' => $price['breed'] ?? '',
         ],
         'weeks' => [
           '#type' => 'number',
