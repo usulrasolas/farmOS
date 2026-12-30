@@ -144,7 +144,7 @@ class Birds extends QuickFormBase {
       ];
     }
 
-    $card['bands'] = $this->bandsField($this->t('Bands you put on'), [...$parents, 'bands']);
+    $card['bands'] = $this->colorAndBands($this->t('Bands you put on'), $parents);
     $default = $this->recorder->defaultFlock($data, $now);
     $card['banded'] = [
       '#type' => 'container',
@@ -189,7 +189,7 @@ class Birds extends QuickFormBase {
       '#title' => $this->t('Died, sold, missing or moved'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
       '#access' => (bool) $this->register->banded() || $this->register->banded(TRUE),
-      'bands' => $this->bandsField($this->t('Band numbers'), ['change', 'bands']),
+      'bands' => $this->colorAndBands($this->t('Band numbers'), ['change'], FALSE),
       'what' => [
         '#type' => 'radios',
         '#title' => $this->t('What happened?'),
@@ -226,7 +226,7 @@ class Birds extends QuickFormBase {
       'hint' => [
         '#markup' => '<p class="daily-round__hint">' . $this->t('For birds you have now, or bought. Enter all birds of one breed in one flock at once.') . '</p>',
       ],
-      'bands' => $this->bandsField($this->t('Band numbers'), ['add', 'bands']),
+      'bands' => $this->colorAndBands($this->t('Band numbers'), ['add']),
       'breed' => $this->selectField($this->t('Breed'), ['add', 'breed'], array_combine($breeds, $breeds)),
       'other' => [
         '#type' => 'textfield',
@@ -267,6 +267,41 @@ class Birds extends QuickFormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $this->submitBirds($form_state->getValues());
+  }
+
+  /**
+   * Build the band colors to pick from, and a box for the numbers.
+   *
+   * @param \Drupal\Core\StringTranslation\TranslatableMarkup $title
+   *   The title of the box.
+   * @param array $parents
+   *   The parents of the fields.
+   * @param bool $new
+   *   Whether the bands are new, so that they can have a new color.
+   */
+  protected function colorAndBands(TranslatableMarkup $title, array $parents, bool $new = TRUE): array {
+    $colors = $this->register->colorOptions();
+    return [
+      'color' => [
+        '#type' => 'radios',
+        '#title' => $this->t('Band color'),
+        '#options' => ['' => $this->t('None')] + $colors,
+        '#default_value' => '',
+        '#attributes' => ['class' => ['birds__colors']],
+        '#parents' => [...$parents, 'color'],
+        '#access' => (bool) $colors,
+      ],
+      'new_color' => [
+        '#type' => 'textfield',
+        '#title' => $this->t('Or add a color'),
+        '#maxlength' => 30,
+        '#attributes' => ['autocomplete' => 'off', 'placeholder' => $this->t('Such as lime')],
+        '#wrapper_attributes' => ['class' => ['birds__new-color']],
+        '#parents' => [...$parents, 'new_color'],
+        '#access' => $new,
+      ],
+      'bands' => $this->bandsField($title, [...$parents, 'bands']),
+    ];
   }
 
 }

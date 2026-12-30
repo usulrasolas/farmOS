@@ -32,6 +32,7 @@ use Drupal\quantity\Entity\QuantityInterface;
  *   'change' => [
  *     'what' => 'moved',
  *     'bands' => '17, 20 to 23',
+ *     'color' => 'Red',
  *     'flock' => (group asset ID),
  *     'date' => '2027-03-08',
  *     'note' => 'By the pond',
@@ -39,6 +40,8 @@ use Drupal\quantity\Entity\QuantityInterface;
  *   'young' => [
  *     (animal asset ID) => [
  *       'bands' => '101 to 112',
+ *       'color' => 'Red',
+ *       'new_color' => 'a color that is not in the settings',
  *       'sex' => 'F',
  *       'flock' => (group asset ID),
  *       'died' => '1',
@@ -51,6 +54,8 @@ use Drupal\quantity\Entity\QuantityInterface;
  *   ],
  *   'add' => [
  *     'bands' => '1 to 30',
+ *     'color' => 'Red',
+ *     'new_color' => 'a color that is not in the settings',
  *     'breed' => 'Runner',
  *     'other' => 'a breed that is not in the settings',
  *     'sex' => 'F',
@@ -65,6 +70,11 @@ class BirdRecorder extends RecorderBase {
    * What can happen to a bird that leaves, and how it is written in a log.
    */
   public const array FATES = ['died' => 'Died', 'sold' => 'Sold', 'missing' => 'Missing'];
+
+  /**
+   * What the name of a band color looks like.
+   */
+  public const string COLOR = '/^\pL[\pL ]{0,29}$/uD';
 
   public function __construct(
     Connection $database,
@@ -97,6 +107,7 @@ class BirdRecorder extends RecorderBase {
   public function record(array $entry): array {
     return $this->saveOnce($this->checkId($entry), function () use ($entry) {
       $valid = $this->validate($entry);
+      $this->register->saveColors();
       $logs = [];
       // A check shows what was there before anything else changed.
       foreach ($valid['checks'] as $check) {
@@ -128,6 +139,13 @@ class BirdRecorder extends RecorderBase {
     $now = $this->checkTime($entry);
     $part = fn (string $key): array => is_array($entry[$key] ?? NULL) ? $entry[$key] : [];
     $filled = fn (mixed $values): array => array_filter(is_array($values) ? $values : [], $this->isFilled(...));
+
+    // New colors come first, because every band is read by the colors.
+    $young_values = array_filter(array_map($filled, $part('young')));
+    foreach ($young_values as $id => $values) {
+      $young_values[$id] = $this->newColor($values);
+    }
+    $add = $this->newColor($filled($part('add')));
     $banded = $this->register->banded();
 
     $checks = [];
@@ -163,12 +181,9 @@ class BirdRecorder extends RecorderBase {
     // The keys of the new bands, to refuse one that is entered twice.
     $new = [];
     $young = [];
-    foreach ($part('young') as $id => $values) {
-      if ($values = $filled($values)) {
-        $young[] = $this->validateYoung($id, $values, $banded, $new, $now);
-      }
+    foreach ($young_values as $id => $values) {
+      $young[] = $this->validateYoung($id, $values, $banded, $new, $now);
     }
-    $add = $filled($part('add'));
     if ($add) {
       $add = $this->validateAdd($add, $banded, $new, $now);
     }
@@ -180,17 +195,46 @@ class BirdRecorder extends RecorderBase {
   }
 
   /**
+   * Use a new color, if one was typed, as the color that was picked.
+   */
+  protected function newColor(array $values): array {
+    if (isset($values['new_color'])) {
+      $color = is_string($values['new_color']) ? trim((string) preg_replace('/\s+/u', ' ', $values['new_color'])) : '';
+      if (!preg_match(self::COLOR, $color)) {
+        $this->refuse($this->t('A band color can have only letters and spaces, up to 30.'));
+      }
+      $values['color'] = $this->register->addColor(mb_strtoupper(mb_substr($color, 0, 1)) . mb_substr($color, 1));
+      unset($values['new_color']);
+    }
+    return $values;
+  }
+
+  /**
    * Read a list of bands.
+   *
+   * @param mixed $text
+   *   The text that was typed.
+   * @param mixed $picked
+   *   The color that was picked for the bands that are typed without one.
+   * @param bool $unique
+   *   Whether to refuse a band that is typed twice.
    *
    * @return string[]
    *   The bands, keyed by BandList::key().
    */
-  protected function bands(mixed $text, bool $unique = FALSE): array {
+  protected function bands(mixed $text, mixed $picked = NULL, bool $unique = FALSE): array {
+    $colors = $this->register->colors();
+    if ($picked !== NULL && !in_array($picked, $colors, TRUE)) {
+      $this->refuse($this->t('The band colors changed after this was entered. Reload the page and pick the color again.'));
+    }
     if (!is_string($text)) {
       $this->refuse($this->t('The band numbers could not be read.'));
     }
     try {
-      $list = BandList::parse($text);
+      $list = BandList::parse($text, $colors, $picked ?? '');
+    }
+    catch (\DomainException $e) {
+      $this->refuse($this->t('“@band” has another color than the one you picked, which is @color.', ['@band' => $e->getMessage(), '@color' => $picked]));
     }
     catch (\RangeException $e) {
       $this->refuse($e->getMessage() === ''
@@ -202,7 +246,7 @@ class BirdRecorder extends RecorderBase {
       if (mb_strlen($band) > BandList::MAX_LENGTH) {
         $this->refuse($this->t('“@band…” is too long for a band. Put a comma or a new line between bands.', ['@band' => mb_substr($band, 0, 20)]));
       }
-      $key = BandList::key($band);
+      $key = BandList::key($band, $colors);
       if ($unique && isset($bands[$key])) {
         $this->refuse($this->t('Band @band is entered twice.', ['@band' => $band]));
       }
@@ -217,8 +261,8 @@ class BirdRecorder extends RecorderBase {
   /**
    * Read the bands of birds that are not on record yet.
    */
-  protected function newBands(mixed $text, array $banded, array &$new): array {
-    $bands = $this->bands($text, TRUE);
+  protected function newBands(mixed $text, mixed $picked, array $banded, array &$new): array {
+    $bands = $this->bands($text, $picked, TRUE);
     if ($used = array_intersect_key($banded, $bands)) {
       $this->refuse($this->t('Already on record: @birds.', [
         '@birds' => $this->listed(array_map(fn (AssetInterface $bird) => (string) $bird->label(), $used)),
@@ -229,6 +273,47 @@ class BirdRecorder extends RecorderBase {
     }
     $new += $bands;
     return array_values($bands);
+  }
+
+  /**
+   * Find the birds with some bands.
+   *
+   * A number that is typed without a color is enough if only one bird has it.
+   *
+   * @param string[] $bands
+   *   The bands, from bands().
+   * @param \Drupal\asset\Entity\AssetInterface[] $known
+   *   The birds to look in, keyed by BandList::key().
+   * @param \Drupal\asset\Entity\AssetInterface[] $first
+   *   Those of them that come first when only the number matches.
+   *
+   * @return array
+   *   The birds keyed by ID, and a list of the bands that no bird has.
+   */
+  protected function find(array $bands, array $known, array $first): array {
+    $birds = [];
+    $unknown = [];
+    foreach ($bands as $key => $band) {
+      $bird = $known[$key] ?? NULL;
+      if (!$bird && str_starts_with($key, '|')) {
+        $same = fn (string|int $other) => str_ends_with((string) $other, $key);
+        $matches = array_filter($first, $same, ARRAY_FILTER_USE_KEY) ?: array_filter($known, $same, ARRAY_FILTER_USE_KEY);
+        if (count($matches) > 1) {
+          $this->refuse($this->t('More than one bird has the number @number: @bands. Add the color.', [
+            '@number' => $band,
+            '@bands' => $this->listed($this->bandsOf($matches)),
+          ]));
+        }
+        $bird = reset($matches) ?: NULL;
+      }
+      if ($bird) {
+        $birds[$bird->id()] = $bird;
+      }
+      else {
+        $unknown[] = $band;
+      }
+    }
+    return [$birds, $unknown];
   }
 
   /**
@@ -294,15 +379,8 @@ class BirdRecorder extends RecorderBase {
     }
     $unknown = [];
     if (isset($values['other'])) {
-      $gone = $this->register->banded(TRUE);
-      foreach ($this->bands($values['other']) as $key => $band) {
-        if ($bird = $banded[$key] ?? $gone[$key] ?? NULL) {
-          $seen[$bird->id()] = $bird;
-        }
-        else {
-          $unknown[] = $band;
-        }
-      }
+      [$found, $unknown] = $this->find($this->bands($values['other']), $banded + $this->register->banded(TRUE), $banded);
+      $seen += $found;
     }
     if ($expected && !$seen && !$unknown) {
       $this->refuse($this->t('Tick the birds you saw in @flock.', ['@flock' => $name]));
@@ -382,13 +460,9 @@ class BirdRecorder extends RecorderBase {
     }
     // Only a bird that comes back can be one that left before.
     $known = $banded + ($what === 'moved' ? $this->register->banded(TRUE) : []);
-    $bands = $this->bands($values['bands'] ?? '');
-    if ($unknown = array_diff_key($bands, $known)) {
+    [$birds, $unknown] = $this->find($this->bands($values['bands'] ?? '', $values['color'] ?? NULL), $known, $banded);
+    if ($unknown) {
       $this->refuse($this->t('Not on record: @bands.', ['@bands' => $this->listed($unknown)]));
-    }
-    $birds = [];
-    foreach (array_intersect_key($known, $bands) as $bird) {
-      $birds[$bird->id()] = $bird;
     }
     $note = is_string($values['note'] ?? '') ? trim($values['note'] ?? '') : '';
     $timestamp = $this->date($values['date'] ?? NULL, $now, 'these birds');
@@ -492,7 +566,7 @@ class BirdRecorder extends RecorderBase {
 
     $steps = [
       'data' => $data,
-      'bands' => isset($values['bands']) ? $this->newBands($values['bands'], $banded, $new) : [],
+      'bands' => isset($values['bands']) ? $this->newBands($values['bands'], $values['color'] ?? NULL, $banded, $new) : [],
       'sex' => $this->sex($values['sex'] ?? NULL),
       'flock' => NULL,
       'died' => (int) $this->number($values['died'] ?? NULL, $name, 'Died'),
@@ -510,7 +584,7 @@ class BirdRecorder extends RecorderBase {
         $this->refuse($this->t('Choose the flock for the birds you banded.'));
       }
     }
-    elseif (isset($values['flock']) || isset($values['sex'])) {
+    elseif (isset($values['flock']) || isset($values['sex']) || isset($values['color'])) {
       $this->refuse($this->t('Enter the bands for @young.', ['@young' => $name]));
     }
 
@@ -697,7 +771,7 @@ class BirdRecorder extends RecorderBase {
    * Check birds that the farm already has.
    */
   protected function validateAdd(array $values, array $banded, array &$new, int $now): array {
-    $bands = $this->newBands($values['bands'] ?? '', $banded, $new);
+    $bands = $this->newBands($values['bands'] ?? '', $values['color'] ?? NULL, $banded, $new);
     $breed = $values['other'] ?? $values['breed'] ?? NULL;
     if (!is_string($breed)) {
       $this->refuse($this->t('Choose the breed of the birds.'));

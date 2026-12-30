@@ -8,6 +8,8 @@
 declare(strict_types=1);
 
 use Drupal\Component\Serialization\Yaml;
+use Drupal\farm_waterfowl\BandList;
+use Drupal\farm_waterfowl\BirdRegister;
 
 /**
  * Install what recording feed needs.
@@ -89,4 +91,56 @@ function farm_waterfowl_post_update_banding() {
   $fields->clearCachedFieldDefinitions();
   $step = $fields->getFieldStorageDefinitions('log')['incubation_step'];
   \Drupal::entityDefinitionUpdateManager()->updateFieldStorageDefinition($step);
+}
+
+/**
+ * Add the band colors, and write bands that have one with the color first.
+ *
+ * The name of this hook makes it run after the ones that install animals.
+ */
+function farm_waterfowl_post_update_split_band_colors() {
+  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+  if ($config->get('band_colors') === NULL) {
+    $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+    $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
+    $config->set('band_colors', $defaults['band_colors'])->save();
+  }
+  $colors = $config->get('band_colors');
+
+  $storage = \Drupal::entityTypeManager()->getStorage('asset');
+  $ids = $storage->getQuery()->accessCheck(FALSE)->condition('type', 'animal')->sort('id')->execute();
+  $first = [];
+  $repeated = [];
+  foreach ($storage->loadMultiple($ids) as $bird) {
+    $band = BirdRegister::band($bird);
+    if ($band === NULL) {
+      continue;
+    }
+    // Two birds that turn out to have the same band are left for the user.
+    if (!$bird->get('archived')->value) {
+      $same = $first[BandList::key($band, $colors)] ?? NULL;
+      if ($same !== NULL) {
+        $repeated[] = "$same and {$bird->label()}";
+        continue;
+      }
+    }
+    $new = BandList::format($band, $colors);
+    if ($new !== $band) {
+      $tags = $bird->get('id_tag')->getValue();
+      foreach ($tags as $delta => $tag) {
+        if (trim($tag['id']) === $band) {
+          $tags[$delta]['id'] = $new;
+        }
+      }
+      $bird->set('id_tag', $tags);
+      if (str_ends_with($bird->label(), " $band")) {
+        $bird->set('name', substr($bird->label(), 0, -strlen($band)) . $new);
+      }
+      $bird->save();
+    }
+    if (!$bird->get('archived')->value) {
+      $first[BandList::key($band, $colors)] = $bird->label();
+    }
+  }
+  return $repeated ? 'These birds have the same band, so change one of each: ' . implode('; ', $repeated) : NULL;
 }

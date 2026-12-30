@@ -17,6 +17,25 @@ breeds:
   - { name: 'Toulouse goose', candle: 7, lockdown: 27, hatch: 30 }
   - { name: 'Dewlap Toulouse goose', candle: 7, lockdown: 27, hatch: 30 }
 incubators: { }
+# Colors to pick from when entering bands. The last three are metal bands.
+band_colors:
+  - Red
+  - Orange
+  - Yellow
+  - Green
+  - Light green
+  - Blue
+  - Light blue
+  - Teal
+  - Purple
+  - Pink
+  - White
+  - Black
+  - Gray
+  - Brown
+  - Silver
+  - Gold
+  - Copper
 # Weeks after the hatch, and days after each "Not yet", to ask about banding.
 band_weeks: 9
 band_again_days: 7
