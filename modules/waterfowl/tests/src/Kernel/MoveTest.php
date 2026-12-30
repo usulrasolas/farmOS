@@ -311,6 +311,46 @@ class MoveTest extends WaterfowlTestBase {
   }
 
   /**
+   * A guest that has left again holds eggs only for the days it was there.
+   */
+  public function testHoldWords(): void {
+    $this->move(40, ['who' => "flock:{$this->calls->id()}", 'place' => $this->pen->id(), 'home' => '1']);
+    $yard = $this->createPen('Yard');
+    $this->move(40, ['who' => "flock:{$this->ducks->id()}", 'place' => $yard->id(), 'home' => '1']);
+    $this->give(3, ['bands' => '1']);
+    $describe = function (): string {
+      $holds = \Drupal::service(Holds::class);
+      return implode("\n", array_merge(...array_map($holds->describe(...), array_values($holds->current()))));
+    };
+    $day = fn (int $days_ago): string => date('D, M j', $this->noon($days_ago));
+    // The last day is 10 days after the dose, so day 11 is free.
+    $ducks = "Don’t sell eggs from Farm ducks laid before {$day(-8)}.";
+
+    $this->move(2, ['bands' => '1', 'place' => $this->pen->id(), 'join' => 'stay']);
+    $this->assertStringContainsString($ducks, $describe());
+    $this->assertStringContainsString("Don’t sell eggs from Call ducks laid {$day(2)} to {$day(-7)}.", $describe());
+
+    // It goes home today, and nothing is held after that.
+    $now = \Drupal::time()->getCurrentTime();
+    $home = fn (int $time, array $move): array => \Drupal::service(MoveRecorder::class)->record([
+      'id' => \Drupal::service('uuid')->generate(),
+      'timestamp' => $time,
+      'move' => $move,
+    ]);
+    $home($now - 2, ['bands' => '1', 'place' => $yard->id()]);
+    $this->assertStringContainsString($ducks, $describe());
+    $this->assertStringContainsString("Don’t sell eggs from Call ducks laid {$day(2)} to {$day(0)}.", $describe());
+
+    // A visit within one day names only that day.
+    $geese = $this->createFlock('Geese');
+    $nest = $this->createPen('Nest');
+    $home($now - 2, ['who' => "flock:{$geese->id()}", 'place' => $nest->id()]);
+    $home($now - 1, ['bands' => '1', 'place' => $nest->id(), 'join' => 'stay']);
+    $home($now, ['bands' => '1', 'place' => $yard->id()]);
+    $this->assertStringContainsString("Don’t sell eggs from Geese laid on {$day(0)}.", $describe());
+  }
+
+  /**
    * Birds that share a place that is home to both flocks are not guests.
    */
   public function testSharedHome(): void {
