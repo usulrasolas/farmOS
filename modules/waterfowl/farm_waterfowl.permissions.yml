@@ -1,2 +1,5 @@
 administer waterfowl:
   title: 'Administer waterfowl settings'
+see waterfowl money:
+  title: 'See waterfowl sales and spending'
+  description: 'Without it, sales, purchases and their prices show nowhere, also to those who may view all logs. Managers have it.'

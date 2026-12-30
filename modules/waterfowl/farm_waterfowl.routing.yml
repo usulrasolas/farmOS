@@ -68,7 +68,7 @@ farm_waterfowl.sales:
     _controller: '\Drupal\farm_waterfowl\Controller\RoundController::saveSales'
   methods: [POST]
   requirements:
-    _permission: 'access asset collection,create waterfowl_sale log'
+    _permission: 'access asset collection,create waterfowl_sale log,see waterfowl money'
     _csrf_request_header_token: 'TRUE'
 
 farm_waterfowl.purchases:
@@ -77,7 +77,7 @@ farm_waterfowl.purchases:
     _controller: '\Drupal\farm_waterfowl\Controller\RoundController::savePurchases'
   methods: [POST]
   requirements:
-    _permission: 'create waterfowl_purchase log'
+    _permission: 'create waterfowl_purchase log,see waterfowl money'
     _csrf_request_header_token: 'TRUE'
 
 farm_waterfowl.hatches:

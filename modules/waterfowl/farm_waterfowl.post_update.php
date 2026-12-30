@@ -246,3 +246,16 @@ function farm_waterfowl_post_update_loss_cause() {
     $manager->installFieldStorageDefinition(BirdRecorder::CAUSE, 'log', 'farm_waterfowl', $fields->getFieldStorageDefinitions('log')[BirdRecorder::CAUSE]);
   }
 }
+
+/**
+ * Add the role that sees sales and spending.
+ */
+function farm_waterfowl_post_update_money_role() {
+  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+  $storage = \Drupal::entityTypeManager()->getStorage('user_role');
+  $values = Yaml::decode((string) file_get_contents("$path/user.role.waterfowl_money.yml"));
+  if (!$storage->load($values['id'])) {
+    $storage->create($values)->save();
+  }
+  return 'Only managers see sales, purchases and prices now. Give others the role "Sees sales and spending" to let them see and enter these.';
+}

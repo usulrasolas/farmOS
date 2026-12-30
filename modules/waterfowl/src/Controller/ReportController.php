@@ -15,6 +15,7 @@ use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\Purchases;
+use Drupal\farm_waterfowl\Money;
 use Drupal\farm_waterfowl\ReportMath;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -65,9 +66,10 @@ class ReportController extends ControllerBase {
       'feed' => $this->feed($bars, $from, $now),
       'birds' => $this->birds($periods[$period], $from, $now),
       'hatches' => $this->hatches($from, $now),
+    ] + (Money::mayBeSeenBy($this->currentUser()) ? [
       'sales' => $this->sales($from, $now),
       'spending' => $this->spending($from, $now),
-    ];
+    ] : []);
   }
 
   /**

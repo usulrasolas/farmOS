@@ -27,7 +27,7 @@ class SalesTest extends FarmWebDriverTestBase {
   protected function setUp(): void {
     parent::setUp();
     Asset::create(['type' => 'group', 'name' => 'Farm ducks'])->save();
-    $this->drupalLogin($this->createUser([], NULL, FALSE, ['roles' => ['farm_worker']]));
+    $this->drupalLogin($this->createUser([], NULL, FALSE, ['roles' => ['farm_worker', 'waterfowl_money']]));
     $this->drupalGet('quick/sales');
   }
 

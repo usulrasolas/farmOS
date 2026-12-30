@@ -74,7 +74,7 @@ abstract class RecorderBase {
         $transaction->rollBack();
         return [];
       }
-      return $save();
+      return Money::whileSaving($save);
     }
     catch (\Throwable $e) {
       $transaction->rollBack();

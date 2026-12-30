@@ -36,6 +36,14 @@ It doesn't change any other farmOS module.
    pen and tick that it is its home. Do this for each flock that has one.
 6. Open **Quick forms > Daily round** (`/quick/daily_round`).
 
+Only managers see sales, purchases, prices and the Sales and Spending parts of the
+reports. To let a worker see and enter them too, give that user the role **Sees sales
+and spending**. For everybody else those logs and their numbers are left out of every
+list and page. They can still say on the Birds form that a bird was sold, without a
+price. The quantities are recognized by their labels (Price, Cost, Sold, Table eggs
+sold, Hatching eggs sold, Feed bought, Bags and Items), so don't use these for other
+logs that workers should see.
+
 The daily round needs permission to create harvest and observation logs, and to see assets,
 logs and quantities. Feed boxes show only to users who may create input logs.
 Incubation needs permission to create incubation logs, egg batches and animals, and to update egg batches. The farmOS Worker and Manager roles have it.

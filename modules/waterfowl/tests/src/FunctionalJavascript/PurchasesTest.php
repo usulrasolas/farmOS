@@ -32,7 +32,7 @@ class PurchasesTest extends FarmWebDriverTestBase {
    * The same feed takes two taps the next time, and a double tap is harmless.
    */
   public function testRepeat(): void {
-    $this->drupalLogin($this->createUser([], NULL, FALSE, ['roles' => ['farm_worker']]));
+    $this->drupalLogin($this->createUser([], NULL, FALSE, ['roles' => ['farm_worker', 'waterfowl_money']]));
     $this->drupalGet('quick/purchases');
     $page = $this->getSession()->getPage();
     $save = fn () => $page->find('css', '.daily-round [type=submit]');

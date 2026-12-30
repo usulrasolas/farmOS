@@ -35,6 +35,7 @@ use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
   permissions: [
     'access asset collection',
     'create waterfowl_sale log',
+    'see waterfowl money',
   ],
 )]
 class Sales extends QuickFormBase {

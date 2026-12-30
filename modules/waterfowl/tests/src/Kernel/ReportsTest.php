@@ -171,7 +171,9 @@ class ReportsTest extends WaterfowlTestBase {
     $this->assertSame(['died' => 4, 'missing' => 0], $this->reports()->losses($from, $this->ago(0)));
 
     $page = $this->page();
-    $this->assertStringContainsString('Farm ducks 8 about 9, 1 count', $page);
+    // The bird that came back counts for the average only if that was saved in a
+    // later second than the count: 8 + (9 − 7), or else 8 + (9 − 8).
+    $this->assertMatchesRegularExpression('/Farm ducks 8 about (10|9), 1 count/', $page);
     $this->assertStringContainsString('Not in a flock 10 – All 18', $page);
     $this->assertStringContainsString('1 death report from the daily round is still open', $page);
   }
