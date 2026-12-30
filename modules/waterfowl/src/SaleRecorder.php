@@ -68,6 +68,13 @@ class SaleRecorder extends BirdRecorder {
   protected const string UNLISTED = 'Bands not on record: ';
 
   /**
+   * Latest day accepted for a promise, in days from now.
+   *
+   * This catches a wrong year.
+   */
+  public const int MAX_PROMISE = 730;
+
+  /**
    * {@inheritdoc}
    */
   public function getQuickId(): string {
@@ -150,6 +157,9 @@ class SaleRecorder extends BirdRecorder {
     }
     if ($value < Holds::day($now)) {
       $this->refuse($this->t('The day it is promised for is in the past.'));
+    }
+    if ($value > date('Y-m-d', (int) strtotime('+' . self::MAX_PROMISE . ' days', $now))) {
+      $this->refuse($this->t('The day it is promised for is more than @days days away. Check the year.', ['@days' => self::MAX_PROMISE]));
     }
     return $value;
   }

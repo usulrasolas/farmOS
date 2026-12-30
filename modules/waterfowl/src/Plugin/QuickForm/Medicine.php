@@ -101,7 +101,7 @@ class Medicine extends QuickFormBase {
     $more = count($names) - 5;
     return [
       '#type' => 'details',
-      '#title' => $treatment['product'] . ': ' . implode(', ', array_slice($names, 0, 5)) . ($more > 0 ? " +$more" : ''),
+      '#title' => $this->name($treatment['product'] . ': ' . implode(', ', array_slice($names, 0, 5)) . ($more > 0 ? " +$more" : '')),
       '#open' => TRUE,
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
       'facts' => [

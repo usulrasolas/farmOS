@@ -387,6 +387,10 @@ entered with it. The log keeps every earlier version.
 Only medicine that is entered on this form makes a hold. A medical log that is added
 elsewhere in farmOS doesn't.
 
+Workers can't delete medicine that was entered on this form. They use **Entered by
+mistake** instead, which asks for a reason and stays on record. A manager can still
+delete it.
+
 ## Sales
 
 Open **Quick forms > Sales** (`/quick/sales`). Only what was sold and how many is

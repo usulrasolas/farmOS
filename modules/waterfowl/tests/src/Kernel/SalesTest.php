@@ -427,6 +427,9 @@ class SalesTest extends WaterfowlTestBase {
       $this->assertStringContainsString('price', $this->refused(['eggs' => ['number' => '12', 'price' => $price]]));
     }
     $this->assertStringContainsString('past', $this->refused(['eggs' => ['number' => '12']], ['buyer' => ['promise' => $this->day(-1)]]));
+    foreach ([$this->day(SaleRecorder::MAX_PROMISE + 2), '9999-12-31'] as $day) {
+      $this->assertStringContainsString('Check the year', $this->refused(['eggs' => ['number' => '12']], ['buyer' => ['promise' => $day]]));
+    }
     $this->assertStringContainsString('Choose', $this->refused(['young' => ['number' => '2']]));
     $this->assertStringContainsString('first egg', $this->refused(['eggs' => ['number' => '12', 'from' => $this->day(-1), 'to' => $this->day(-3)]]));
   }

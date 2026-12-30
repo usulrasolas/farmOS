@@ -113,7 +113,7 @@ class Birds extends QuickFormBase {
 
     $card = [
       '#type' => 'details',
-      '#title' => $young->label(),
+      '#title' => $this->name($young->label()),
       '#open' => $due,
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
       'facts' => [
@@ -189,7 +189,7 @@ class Birds extends QuickFormBase {
     $parents = ['young', $birds->id()];
     return [
       '#type' => 'details',
-      '#title' => $birds->label(),
+      '#title' => $this->name($birds->label()),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
       'facts' => [
         '#plain_text' => $this->formatPlural($data['number'], '1 bird without a band', '@count birds without bands'),

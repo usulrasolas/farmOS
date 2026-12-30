@@ -354,6 +354,25 @@ class MedicineTest extends WaterfowlTestBase {
   }
 
   /**
+   * Only those who may delete any medical log can delete a treatment.
+   */
+  public function testDelete(): void {
+    // The first user in a test may do anything.
+    $this->createUser();
+    $worker = $this->createUser(['view any medical log', 'update any medical log', 'delete own medical log']);
+    $manager = $this->createUser(['view any medical log', 'delete any medical log']);
+    $treatment = ['type' => 'medical', 'name' => 'Treatment', 'uid' => $worker->id(), 'status' => 'done'];
+    $medicine = Log::create($treatment + ['quick' => [Holds::FORM]]);
+    $medicine->save();
+    $other = Log::create($treatment);
+    $other->save();
+    $this->assertFalse($medicine->access('delete', $worker));
+    $this->assertTrue($medicine->access('update', $worker));
+    $this->assertTrue($medicine->access('delete', $manager));
+    $this->assertTrue($other->access('delete', $worker));
+  }
+
+  /**
    * The form shows the holds, and so does the daily round.
    */
   public function testForms(): void {

@@ -111,7 +111,7 @@ class DailyRound extends QuickFormBase {
       foreach ($groups as $key => $group) {
         $form['feed'][$key] = [
           '#type' => 'fieldset',
-          '#title' => $group['name'],
+          '#title' => $this->name($group['name']),
           '#attributes' => ['class' => ['daily-round__member']],
           'today' => $this->todayLine(RoundSummary::feedKey($key), $today),
           'first' => $this->feedFields($group, $key, 0),
@@ -290,7 +290,7 @@ class DailyRound extends QuickFormBase {
     $places = array_map(fn (AssetInterface $place) => $place->label(), $this->assetLocation->getLocation($flock));
     $card = [
       '#type' => 'fieldset',
-      '#title' => $flock->label(),
+      '#title' => $this->name($flock->label()),
       '#attributes' => ['class' => ['daily-round__flock']],
       'place' => [
         '#plain_text' => implode(', ', $places),
@@ -305,7 +305,7 @@ class DailyRound extends QuickFormBase {
     foreach ($members as $member) {
       $card['members'][$member->id()] = [
         '#type' => 'fieldset',
-        '#title' => $member->label(),
+        '#title' => $this->name($member->label()),
         '#attributes' => ['class' => ['daily-round__member']],
         'today' => $this->todayLine(RoundSummary::flockKey($member->id()), $today),
         'eggs' => $this->eggFields($member),

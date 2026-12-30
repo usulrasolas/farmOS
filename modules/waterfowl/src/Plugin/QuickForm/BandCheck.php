@@ -115,7 +115,7 @@ class BandCheck extends QuickFormBase {
 
     $card = [
       '#type' => 'details',
-      '#title' => $flock->label(),
+      '#title' => $this->name($flock->label()),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set', 'band-check']],
       'facts' => [
         '#plain_text' => implode(' · ', $facts),
@@ -140,7 +140,7 @@ class BandCheck extends QuickFormBase {
         foreach ($missing as $id => $bird) {
           $card['missing'][$id] = [
             '#type' => 'select',
-            '#title' => $bird->label(),
+            '#title' => $this->name($bird->label()),
             '#options' => [
               'died' => $this->t('Died'),
               'sold' => $this->t('Sold'),
@@ -169,7 +169,7 @@ class BandCheck extends QuickFormBase {
     foreach ($birds as $id => $band) {
       $card['seen'][$id] = [
         '#type' => 'checkbox',
-        '#title' => $band,
+        '#title' => $this->name($band),
         '#parents' => [...$parents, 'seen', $id],
       ];
     }
