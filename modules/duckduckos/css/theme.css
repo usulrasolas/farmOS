@@ -163,15 +163,83 @@ body[data-toolbar-menu="open"] .toolbar-logo::after {
     url("../images/river.svg") left bottom / 48px 10px repeat-x;
 }
 
-/* Footprint beside the save messages of the daily round. */
-.daily-round__status:not(:empty)::before {
+/*
+ * Save messages. Each state has its own icon, color and words, so a refused
+ * entry can't pass for a saved one. Only "saved" gets the webbed foot.
+ */
+html body .daily-round__status [class*="daily-round__line--"] {
+  position: relative;
+  margin-block-start: 0.5rem;
+  padding: 0.5rem 0.75rem 0.5rem 2.75rem;
+  border: 2px solid var(--ddo-state);
+  border-radius: 8px;
+  color: var(--ddo-state);
+  font-weight: 700;
+}
+
+.daily-round__status [class*="daily-round__line--"]::before {
   content: "";
-  display: inline-block;
+  position: absolute;
+  inset-block-start: 0.6rem;
+  inset-inline-start: 0.75rem;
   width: 1.5rem;
   height: 1.5rem;
-  background: var(--ddo-accent);
-  -webkit-mask: url("../icons/webfoot.svg") center / contain no-repeat;
-  mask: url("../icons/webfoot.svg") center / contain no-repeat;
+  background: var(--ddo-state);
+  -webkit-mask: var(--ddo-icon) center / contain no-repeat;
+  mask: var(--ddo-icon) center / contain no-repeat;
+}
+
+.daily-round__line--saved {
+  --ddo-state: #1c6b3a;
+  --ddo-icon: url("../icons/webfoot.svg");
+}
+
+.daily-round__line--error {
+  --ddo-state: #a61b1b;
+  --ddo-icon: url("../icons/alert.svg");
+}
+
+/* A thicker edge and a tint, so that a refused entry stands out most. */
+html body .daily-round__status .daily-round__line--error {
+  border-width: 4px;
+  background: color-mix(in srgb, var(--ddo-state) 10%, transparent);
+}
+
+.daily-round__line--waiting {
+  --ddo-state: #8a5300;
+  --ddo-icon: url("../icons/waiting.svg");
+}
+
+html body .daily-round__status .daily-round__line--waiting {
+  border-style: dashed;
+}
+
+.daily-round__line--sending {
+  --ddo-state: var(--gin-color-text);
+  --ddo-icon: url("../icons/sending.svg");
+}
+
+/* A note that is neither: no icon and no box. */
+html body .daily-round__status .daily-round__line--info {
+  padding-inline-start: 0.75rem;
+  border-color: var(--gin-border-color);
+  color: var(--gin-color-title);
+}
+
+.daily-round__status .daily-round__line--info::before {
+  content: none;
+}
+
+html.gin--dark-mode .daily-round__line--saved {
+  --ddo-state: #7fd6a0;
+}
+
+html.gin--dark-mode .daily-round__line--error {
+  --ddo-state: #ff9b8f;
+}
+
+html.gin--dark-mode .daily-round__line--waiting {
+  --ddo-state: #ffc46b;
 }
 
 .block-farm-powered-by-block a {
@@ -192,4 +260,10 @@ html body[data-gin-accent] :is(.birds__colors, .band-check__colors, .birds__more
 
 html body .band-check__colors .button[aria-pressed="true"] {
   outline-color: var(--gin-color-title);
+}
+
+/* "Change it" is tapped with a thumb, like Save. */
+html body .daily-round__status .button {
+  min-height: 3rem;
+  margin-block: 0.25rem 0;
 }
