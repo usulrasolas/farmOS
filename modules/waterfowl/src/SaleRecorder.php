@@ -256,7 +256,7 @@ class SaleRecorder extends BirdRecorder {
     }
     $banded = $this->register->banded();
     $bands = $this->bands($values['bands'], $values['color'] ?? NULL);
-    [$birds, $unknown] = $this->find($bands, $banded, $banded);
+    [$birds, $unknown] = $this->find($bands, $banded);
     if ($unknown) {
       if ($birds) {
         $this->refuse($this->t('On record: @birds. Not on record: @bands. Check the numbers, or enter them as two sales.', [

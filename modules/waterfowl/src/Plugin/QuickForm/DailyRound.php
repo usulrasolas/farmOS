@@ -329,7 +329,8 @@ class DailyRound extends QuickFormBase {
       'number' => $this->numberField($this->t('How many birds'), [...$problem, 'number']),
       'band' => [
         '#type' => 'textfield',
-        '#title' => $this->t('Band number'),
+        '#title' => $this->t('Band color and number'),
+        '#description' => $this->t('If it died, this takes the bird off record.'),
         '#maxlength' => 64,
         '#attributes' => ['autocomplete' => 'off'],
         '#parents' => [...$problem, 'band'],

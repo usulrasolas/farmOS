@@ -281,34 +281,35 @@ class BirdRecorder extends RecorderBase {
    * Find the birds with some bands.
    *
    * A number that is typed without a color is enough if only one bird has it.
+   * A bird without a color counts too, so "1" isn't taken for that bird if
+   * there is also a "Red 1".
    *
    * @param string[] $bands
    *   The bands, from bands().
-   * @param \Drupal\asset\Entity\AssetInterface[] $known
-   *   The birds to look in, keyed by BandList::key().
-   * @param \Drupal\asset\Entity\AssetInterface[] $first
-   *   Those of them that come first when only the number matches.
+   * @param \Drupal\asset\Entity\AssetInterface[] ...$groups
+   *   The birds to look in, keyed by BandList::key(). A group is used only for
+   *   a band that isn't in the ones before it.
    *
    * @return array
    *   The birds keyed by ID, and a list of the bands that no bird has.
    */
-  protected function find(array $bands, array $known, array $first): array {
+  protected function find(array $bands, array ...$groups): array {
     $birds = [];
     $unknown = [];
     foreach ($bands as $key => $band) {
-      $bird = $known[$key] ?? NULL;
-      if (!$bird && str_starts_with($key, '|')) {
-        $same = fn (string|int $other) => str_ends_with((string) $other, $key);
-        $matches = array_filter($first, $same, ARRAY_FILTER_USE_KEY) ?: array_filter($known, $same, ARRAY_FILTER_USE_KEY);
-        if (count($matches) > 1) {
-          $this->refuse($this->t('More than one bird has the number @number: @bands. Add the color.', [
-            '@number' => $band,
-            '@bands' => $this->listed($this->bandsOf($matches)),
-          ]));
+      $matches = [];
+      foreach ($groups as $group) {
+        if ($matches = $this->named($key, $group) ?: $this->numbered($key, $group)) {
+          break;
         }
-        $bird = reset($matches) ?: NULL;
       }
-      if ($bird) {
+      if (count($matches) > 1) {
+        $this->refuse($this->t('More than one bird has the number @number: @birds. Add the color, or enter the whole name.', [
+          '@number' => $band,
+          '@birds' => $this->listed(array_map(fn (AssetInterface $bird) => (string) $bird->label(), $matches)),
+        ]));
+      }
+      if ($bird = reset($matches)) {
         $birds[$bird->id()] = $bird;
       }
       else {
@@ -316,6 +317,32 @@ class BirdRecorder extends RecorderBase {
       }
     }
     return [$birds, $unknown];
+  }
+
+  /**
+   * Find birds by their color and number, or by their whole name.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   The birds. A band without a color isn't enough to be sure.
+   */
+  protected function named(string $key, array $known): array {
+    if (!str_starts_with($key, '|') && isset($known[$key])) {
+      return [$known[$key]];
+    }
+    $colors = $this->register->colors();
+    return array_filter($known, fn (AssetInterface $bird) => BandList::key((string) $bird->label(), $colors) === $key);
+  }
+
+  /**
+   * Find birds by a number that was typed without a color.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   All birds with the number, whatever their color.
+   */
+  protected function numbered(string $key, array $known): array {
+    return str_starts_with($key, '|')
+      ? array_filter($known, fn (string|int $other) => str_ends_with((string) $other, $key), ARRAY_FILTER_USE_KEY)
+      : [];
   }
 
   /**
@@ -381,7 +408,8 @@ class BirdRecorder extends RecorderBase {
     }
     $unknown = [];
     if (isset($values['other'])) {
-      [$found, $unknown] = $this->find($this->bands($values['other']), $banded + $this->register->banded(TRUE), $banded);
+      $own = array_filter($banded, fn (AssetInterface $bird) => isset($expected[$bird->id()]));
+      [$found, $unknown] = $this->find($this->bands($values['other']), $own, $banded, $this->register->banded(TRUE));
       $seen += $found;
     }
     if ($expected && !$seen && !$unknown) {
@@ -461,14 +489,73 @@ class BirdRecorder extends RecorderBase {
       $this->refuse($this->t('Choose the flock that the birds moved to.'));
     }
     // Only a bird that comes back can be one that left before.
-    $known = $banded + ($what === 'moved' ? $this->register->banded(TRUE) : []);
-    [$birds, $unknown] = $this->find($this->bands($values['bands'] ?? '', $values['color'] ?? NULL), $known, $banded);
+    $gone = $what === 'moved' ? $this->register->banded(TRUE) : [];
+    [$birds, $unknown] = $this->find($this->bands($values['bands'] ?? '', $values['color'] ?? NULL), $banded, $gone);
     if ($unknown) {
       $this->refuse($this->t('Not on record: @bands.', ['@bands' => $this->listed($unknown)]));
     }
     $note = is_string($values['note'] ?? '') ? trim($values['note'] ?? '') : '';
     $timestamp = $this->date($values['date'] ?? NULL, $now, 'these birds');
     return $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now, $this->text($values, 'why', 1000));
+  }
+
+  /**
+   * Check a death that is reported on the daily round.
+   *
+   * The report may not be refused for a band that can't be found, because it is
+   * all that is known about the bird. So those bands are given back, and also
+   * the ones of birds that the user may not change. Taking the wrong bird off
+   * record is worse than an open problem, so a number without a color counts
+   * only if exactly one bird in the flock has it.
+   *
+   * @param string $text
+   *   The bands as they were typed.
+   * @param \Drupal\asset\Entity\AssetInterface $flock
+   *   The flock it was reported for.
+   * @param string $note
+   *   What was seen.
+   * @param array $entered
+   *   What was entered already, keyed by bird ID.
+   * @param int $now
+   *   The time of the round.
+   *
+   * @return array
+   *   What saveDeath() takes, or NULL if no bird was found, and a list of the
+   *   other bands.
+   *
+   * @throws \Drupal\farm_waterfowl\InvalidRoundException
+   *   If a bird is entered twice.
+   */
+  public function checkDeath(string $text, AssetInterface $flock, string $note, array &$entered, int $now): array {
+    try {
+      $bands = $this->bands($text);
+    }
+    catch (InvalidRoundException) {
+      return [NULL, [$text]];
+    }
+    $banded = $this->register->banded();
+    $members = $this->register->members($flock, $now, $now);
+    $own = array_filter($banded, fn (AssetInterface $bird) => isset($members[$bird->id()]));
+    $birds = [];
+    $unknown = [];
+    foreach ($bands as $key => $band) {
+      $matches = $this->named($key, $own) ?: $this->named($key, $banded) ?: $this->numbered($key, $own);
+      $bird = count($matches) === 1 ? reset($matches) : NULL;
+      if ($bird?->access('update', $this->currentUser)) {
+        $birds[$bird->id()] = $bird;
+      }
+      else {
+        $unknown[] = $band;
+      }
+    }
+    return [$birds ? $this->checkChange($birds, 'died', NULL, $now, $note, $entered, $now) : NULL, $unknown];
+  }
+
+  /**
+   * Save a death that checkDeath() found the birds for.
+   */
+  public function saveDeath(array $change): LogInterface {
+    return $this->saveChange($change);
   }
 
   /**
