@@ -154,7 +154,7 @@ class SalesTest extends WaterfowlTestBase {
     $this->assertSame(['Sold' => '2 birds', 'Price' => '60.00 USD'], $this->quantities($logs[0]));
     $this->assertSame('birds', $logs[0]->get('sale_item')->value);
     $this->assertSame([3, 0], $this->total());
-    $this->assertStringContainsString('Not on record: 2', $this->refused(['birds' => ['bands' => '2']]));
+    $this->assertStringContainsString('No longer on record: 2', $this->refused(['birds' => ['bands' => '2']]));
   }
 
   /**
@@ -181,6 +181,53 @@ class SalesTest extends WaterfowlTestBase {
     $logs = $this->sell(['young' => ['who' => 'other', 'number' => '4'], 'birds' => ['number' => '1', 'price' => '25']]);
     $this->assertSame(['Sold 4 young, not on record', 'Sold 1 adult bird, not on record, $25.00'], array_map(fn ($log) => $log->label(), $logs));
     $this->assertCount($assets, Asset::loadMultiple());
+  }
+
+  /**
+   * A band that isn't on record can be sold, but not by a slip.
+   */
+  public function testBandNotOnRecord(): void {
+    // Without any banded birds there is nothing to mistake it for.
+    $assets = count(Asset::loadMultiple());
+    [$log] = $this->sell(['birds' => ['color' => 'Green', 'bands' => '99', 'price' => '20']]);
+    $this->assertSame('Sold 1 adult bird, band Green 99, not on record, $20.00', $log->label());
+    $this->assertSame('Bands not on record: Green 99', $log->get('notes')->value);
+    $this->assertCount($assets, Asset::loadMultiple());
+
+    $this->add('red 1');
+    $this->assertStringContainsString('Not on record: Green 98', $this->refused(['birds' => ['bands' => 'green 98']]));
+    $this->assertStringContainsString('two sales', $this->refused(['birds' => ['bands' => 'red 1, green 98', 'unlisted' => '1']]));
+    $this->assertStringContainsString('band number', $this->refused(['birds' => ['color' => 'Red', 'number' => '1']]));
+    [$log] = $this->sell(['birds' => ['bands' => 'green 97, green 98', 'unlisted' => '1']]);
+    $this->assertSame('Sold 2 adult birds, bands Green 97, Green 98, not on record', $log->label());
+    $this->assertSame([1, 0], $this->total());
+
+    // One that was sold isn't sold again, and a tick doesn't hide a real bird.
+    [$log] = $this->sell(['birds' => ['bands' => 'red 1', 'unlisted' => '1']]);
+    $this->assertCount(1, $log->get('asset')->referencedEntities());
+    $this->assertSame([0, 0], $this->total());
+    $this->assertStringContainsString('No longer on record: Red 1', $this->refused(['birds' => ['bands' => 'red 1']]));
+  }
+
+  /**
+   * A promise keeps a band that isn't on record until it is handed over.
+   */
+  public function testPromisedBandNotOnRecord(): void {
+    [$log] = $this->sell(['birds' => ['bands' => 'green 99']], ['buyer' => ['name' => 'Sam', 'note' => 'Drake', 'promise' => $this->day(2)]]);
+    $this->sell([], ['promised' => [$log->id() => ['status' => 'done']]]);
+    $log = Log::load($log->id());
+    $this->assertSame('Sold 1 adult bird, band Green 99, not on record to Sam', $log->label());
+    $this->assertSame("Drake\n\nBands not on record: Green 99", $log->get('notes')->value);
+  }
+
+  /**
+   * The band fields show on a new site too.
+   */
+  public function testNewSite(): void {
+    $form = $this->form('sales')['birds'];
+    $this->assertTrue($form['color']['#access']);
+    $this->assertSame('sale[birds][bands]', $form['bands']['#name']);
+    $this->assertStringContainsString('/quick/birds', (string) $form['empty']['#markup']);
   }
 
   /**

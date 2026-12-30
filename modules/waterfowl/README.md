@@ -281,7 +281,8 @@ so a usual sale is one tap and Save.
 | Eggs | A sale log with the number, and the flock if it is known |
 | Ducklings, goslings and others without bands | A sale log that lowers their head count |
 | Adult stock, by band | A sale log that takes the birds out of their flock, and archives them. It is the same log that the Birds form makes |
-| Not on record | A sale log that changes no bird |
+| Adult stock, by a band that isn't on record | A sale log that changes no bird, with the band in its name and notes. It takes a tick once there are banded birds on record, because the band could be mistyped |
+| Not on record, without a band | A sale log that changes no bird |
 | Promised for a later day | The same log, but pending. It changes no bird until it is handed over |
 
 A price is for everything in that part of the sale, in US dollars. A buyer's name is

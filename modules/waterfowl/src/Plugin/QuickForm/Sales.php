@@ -118,13 +118,17 @@ class Sales extends QuickFormBase {
     }
 
     $young = ['other' => $this->t('Not on record')];
-    foreach ($this->register->young($now) as $id => $data) {
+    $groups = $this->register->young($now);
+    foreach ($groups as $id => $data) {
       $young = [$id => $this->t('@young (@number left)', ['@young' => $data['young']->label(), '@number' => $data['number']])] + $young;
     }
     $form['young'] = [
       '#type' => 'details',
       '#title' => $this->t('Ducklings, goslings and others without bands'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'empty' => $groups ? [] : $this->hint($this->t('No young are on record now. They are listed here after a hatch is entered on the <a href=":url">Incubation</a> form.', [
+        ':url' => Url::fromUserInput('/quick/incubation')->toString(),
+      ])),
       'who' => $this->selectField($this->t('Which ones'), ['sale', 'young', 'who'], $young),
       'numbers' => $this->amountFields(['sale', 'young'], $this->t('How many')),
     ];
@@ -132,8 +136,11 @@ class Sales extends QuickFormBase {
     $banded = (bool) $this->register->banded();
     $form['birds'] = [
       '#type' => 'details',
-      '#title' => $this->t('Adult stock'),
+      '#title' => $this->t('Adult stock, with or without a band'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'empty' => $banded ? [] : $this->hint($this->t('No banded birds are on record yet. You can still sell one by its band, and the sale keeps the band. Once you <a href=":url">add your birds</a>, a sale also takes them out of their flock.', [
+        ':url' => Url::fromUserInput('/quick/birds')->toString(),
+      ])),
       'color' => [
         '#type' => 'radios',
         '#title' => $this->t('Band color'),
@@ -141,10 +148,16 @@ class Sales extends QuickFormBase {
         '#default_value' => '',
         '#attributes' => ['class' => ['birds__colors']],
         '#parents' => ['sale', 'birds', 'color'],
-        '#access' => $banded && $colors,
+        '#access' => (bool) $colors,
       ],
-      'bands' => $this->bandsField($this->t('Band numbers'), ['sale', 'birds', 'bands']) + ['#access' => $banded],
-      'numbers' => $this->amountFields(['sale', 'birds'], $this->t('Or how many not on record')),
+      'bands' => $this->bandsField($this->t('Band numbers'), ['sale', 'birds', 'bands']),
+      'unlisted' => [
+        '#type' => 'checkbox',
+        '#title' => $this->t('These bands aren’t on record, sell them anyway'),
+        '#parents' => ['sale', 'birds', 'unlisted'],
+        '#access' => $banded || $this->register->banded(TRUE),
+      ],
+      'numbers' => $this->amountFields(['sale', 'birds'], $this->t('Or how many without a band')),
     ];
 
     $form['buyer'] = [
