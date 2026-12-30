@@ -8,8 +8,8 @@
 
   Drupal.behaviors.farmWaterfowlIncubation = {
     attach(context) {
-      once('incubation-breed', 'select[name="set[flock]"]', context).forEach((flock) => {
-        const breed = flock.form.elements['set[breed]'];
+      once('incubation-breed', 'select[name="set[flock]"], select[name="brood[flock]"]', context).forEach((flock) => {
+        const breed = flock.form.elements[flock.name.replace('flock', 'breed')];
         let filledIn = '';
         const fillIn = () => {
           if (breed.value === filledIn) {

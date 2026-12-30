@@ -57,7 +57,7 @@
     const noticeKey = `${store}.notice`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|change|fate|young|add|checks)\[/.test(input.name));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|brood|change|fate|young|add|checks)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;

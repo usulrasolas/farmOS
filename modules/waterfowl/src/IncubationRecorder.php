@@ -6,6 +6,7 @@ namespace Drupal\farm_waterfowl;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\Asset;
@@ -13,9 +14,9 @@ use Drupal\asset\Entity\AssetInterface;
 use Drupal\log\Entity\LogInterface;
 
 /**
- * Saves egg batches, and what is found at candling and hatch.
+ * Saves egg batches, candling and hatches, also those under a parent.
  *
- * An entry looks like this, where a batch or "set" can be left out:
+ * An entry looks like this, where a batch, "set" or "brood" can be left out:
  * @code
  * [
  *   'id' => 'a UUID that is new for each entry',
@@ -37,13 +38,22 @@ use Drupal\log\Entity\LogInterface;
  *     'incubator' => (location asset ID),
  *     'date' => '2027-03-01',
  *   ],
+ *   'brood' => [
+ *     'flock' => (group asset ID, if known),
+ *     'breed' => 'Call duck',
+ *     'hatched' => '6',
+ *     'brooder' => '1',
+ *     'date' => '2027-05-02',
+ *   ],
  * ]
  * @endcode
  */
 class IncubationRecorder extends RecorderBase {
 
   /**
-   * Oldest set date accepted, in days, to catch a wrong month or year.
+   * Oldest date accepted for new eggs or a brood, in days.
+   *
+   * This catches a wrong month or year.
    */
   public const int MAX_AGE = 100;
 
@@ -83,13 +93,16 @@ class IncubationRecorder extends RecorderBase {
    */
   public function record(array $entry): array {
     return $this->saveOnce($this->checkId($entry), function () use ($entry) {
-      ['batches' => $batches, 'set' => $set] = $this->validate($entry);
+      ['batches' => $batches, 'set' => $set, 'brood' => $brood] = $this->validate($entry);
       $logs = [];
       foreach ($batches as $values) {
         array_push($logs, ...$this->saveSteps($values));
       }
       if ($set) {
         $logs[] = $this->saveSet($set);
+      }
+      if ($brood) {
+        $logs[] = $this->saveBrood($brood);
       }
       return $logs;
     });
@@ -99,7 +112,8 @@ class IncubationRecorder extends RecorderBase {
    * Check an entry and drop everything that was left blank.
    *
    * @return array
-   *   An array with a list called "batches", and "set", which may be NULL.
+   *   An array with a list called "batches", and "set" and "brood", which may
+   *   be NULL.
    *
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    */
@@ -113,12 +127,14 @@ class IncubationRecorder extends RecorderBase {
       }
     }
     $set = array_filter(is_array($entry['set'] ?? NULL) ? $entry['set'] : [], $this->isFilled(...));
-    if (!$batches && !$set) {
+    $brood = array_filter(is_array($entry['brood'] ?? NULL) ? $entry['brood'] : [], $this->isFilled(...));
+    if (!$batches && !$set && !$brood) {
       $this->refuse($this->t('Nothing was entered.'));
     }
     return [
       'batches' => $batches,
       'set' => $set ? $this->validateSet($set, $now) : NULL,
+      'brood' => $brood ? $this->validateBrood($brood, $now) : NULL,
     ];
   }
 
@@ -176,17 +192,11 @@ class IncubationRecorder extends RecorderBase {
     if (!isset($set['flock'])) {
       $this->refuse($this->t('Choose the flock that laid the eggs.'));
     }
-    $flock = is_scalar($set['flock']) ? $storage->load($set['flock']) : NULL;
-    if (!$flock instanceof AssetInterface || $flock->bundle() !== 'group' || !$flock->access('view', $this->currentUser)) {
-      $this->refuse($this->t('The flock that laid the eggs no longer exists, or you may not see it.'));
-    }
+    $flock = $this->flock($set['flock']) ?? $this->refuse($this->t('The flock that laid the eggs no longer exists, or you may not see it.'));
     if (!isset($set['breed'])) {
       $this->refuse($this->t('Choose the breed of the eggs. It decides when they are due.'));
     }
-    $schedule = is_string($set['breed']) ? $this->breeds->load()[$set['breed']] ?? NULL : NULL;
-    if (!$schedule) {
-      $this->refuse($this->t('The breed settings changed after this was entered. Reload the page and choose the breed again.'));
-    }
+    $schedule = $this->schedule($set['breed']);
     $incubator = NULL;
     if (isset($set['incubator'])) {
       $incubator = is_scalar($set['incubator']) ? $storage->load($set['incubator']) : NULL;
@@ -206,6 +216,52 @@ class IncubationRecorder extends RecorderBase {
       'incubator' => $incubator,
       'timestamp' => $timestamp,
     ];
+  }
+
+  /**
+   * Check young that hatched under a parent.
+   */
+  protected function validateBrood(array $brood, int $now): array {
+    $name = (string) $this->t('the young hatched under a parent');
+    $hatched = $this->number($brood['hatched'] ?? NULL, $name, 'Hatched');
+    if (!$hatched) {
+      $this->refuse($this->t('Enter how many hatched under a parent.'));
+    }
+    if (!isset($brood['breed'])) {
+      $this->refuse($this->t('Choose the breed of the young that hatched under a parent.'));
+    }
+    $this->schedule($brood['breed']);
+    $flock = NULL;
+    if (isset($brood['flock'])) {
+      $flock = $this->flock($brood['flock']) ?? $this->refuse($this->t('The flock or pair that hatched the young no longer exists, or you may not see it.'));
+    }
+    $timestamp = $this->date($brood['date'] ?? NULL, $now, $name);
+    if (EggBatches::days($timestamp, $now) > self::MAX_AGE) {
+      $this->refuse($this->t('The hatch date is more than @days days ago. Check the month and year.', ['@days' => self::MAX_AGE]));
+    }
+    return [
+      'flock' => $flock,
+      'breed' => $brood['breed'],
+      'hatched' => $hatched,
+      'brooder' => isset($brood['brooder']),
+      'timestamp' => $timestamp,
+    ];
+  }
+
+  /**
+   * Load a flock that the user may see, or NULL.
+   */
+  protected function flock(mixed $id): ?AssetInterface {
+    $flock = is_scalar($id) ? $this->entityTypeManager->getStorage('asset')->load($id) : NULL;
+    return $flock instanceof AssetInterface && $flock->bundle() === 'group' && $flock->access('view', $this->currentUser) ? $flock : NULL;
+  }
+
+  /**
+   * Get the days for a breed, which must be one from the settings.
+   */
+  protected function schedule(mixed $breed): array {
+    return (is_string($breed) ? $this->breeds->load()[$breed] ?? NULL : NULL)
+      ?? $this->refuse($this->t('The breed settings changed after this was entered. Reload the page and choose the breed again.'));
   }
 
   /**
@@ -232,6 +288,29 @@ class IncubationRecorder extends RecorderBase {
     foreach ($names as $step => $name) {
       $due = $day_zero->modify("+{$schedule[$step]} days")->getTimestamp();
       $this->saveLog($batch, $step, $due, "$name: {$batch->label()}", [], ['status' => 'pending']);
+    }
+    return $log;
+  }
+
+  /**
+   * Save young that hatched under a parent.
+   *
+   * No egg batch is made, because nobody knows how many eggs there were. That
+   * keeps these young out of the hatch rates. They start in the place where
+   * they are, so being outside already isn't a move that asks for bands.
+   */
+  protected function saveBrood(array $brood): LogInterface {
+    ['flock' => $flock, 'hatched' => $hatched, 'timestamp' => $timestamp] = $brood;
+    $young = $this->createYoung($this->createOrLoadTerm($brood['breed'], 'animal_type'), $flock, $timestamp);
+    $under = $flock ? $flock->label() : 'a parent';
+    $log = $this->saveLog($young, 'hatch', $timestamp, "Hatched $hatched under $under: {$young->label()}", [
+      $this->countQuantity(EggBatches::HATCHED, $hatched, 'birds', ['inventory_adjustment' => 'increment', 'inventory_asset' => $young]),
+    ]);
+    if ($brood['brooder']) {
+      $this->createStageLog($young, 'brooder', NULL, $timestamp, "In the brooder: {$young->label()}");
+    }
+    else {
+      $this->createStageLog($young, 'outside', $flock, $timestamp, "Outside with $under: {$young->label()}");
     }
     return $log;
   }
@@ -344,13 +423,19 @@ class IncubationRecorder extends RecorderBase {
         return $animal;
       }
     }
-    $breed = $batch->get('egg_breed')->entity;
+    return $this->createYoung($batch->get('egg_breed')->entity, $batch, $timestamp);
+  }
+
+  /**
+   * Create the record of some young, and the reminder to band them.
+   */
+  protected function createYoung(?EntityInterface $breed, ?AssetInterface $parent, int $timestamp): AssetInterface {
     $young = Asset::create([
       'type' => 'animal',
       'name' => $this->trimString("{$breed?->label()}, hatched " . date('M j, Y', $timestamp), 255),
       'animal_type' => $breed,
       'birthdate' => $timestamp,
-      'parent' => [$batch],
+      'parent' => $parent ? [$parent] : [],
     ]);
     $this->validateAndSave($young);
     $this->createBandReminder($young, $this->birdRegister->bandingDue($timestamp));
@@ -358,15 +443,15 @@ class IncubationRecorder extends RecorderBase {
   }
 
   /**
-   * Save one log for a batch.
+   * Save one log for a batch, or for young without one.
    */
-  protected function saveLog(AssetInterface $batch, string $step, int $timestamp, string $name, array $quantities, array $values = []): LogInterface {
+  protected function saveLog(AssetInterface $asset, string $step, int $timestamp, string $name, array $quantities, array $values = []): LogInterface {
     return $this->createLog($values + [
       'type' => 'incubation',
       'incubation_step' => $step,
       'name' => $this->trimString($name, 255),
       'timestamp' => $timestamp,
-      'asset' => [$batch],
+      'asset' => [$asset],
       'quantity' => $quantities,
     ]);
   }

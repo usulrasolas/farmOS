@@ -83,6 +83,7 @@ class Incubation extends QuickFormBase {
       $form['batches'][$id] = $this->batchCard($data);
     }
     $form['set'] = $this->setCard(!$batches);
+    $form['brood'] = $this->broodCard();
     $form['results'] = [
       '#type' => 'link',
       '#title' => $this->t('Hatch results'),
@@ -271,6 +272,30 @@ class Incubation extends QuickFormBase {
   }
 
   /**
+   * Build the card for young that hatched under a parent.
+   */
+  protected function broodCard(): array {
+    $breeds = array_keys($this->breeds->load());
+    $card = [
+      '#type' => 'details',
+      '#title' => $this->t('Hatched under a parent'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+    ];
+    if ($flocks = $this->flockOptions($this->flockList->load())) {
+      $card['flock'] = $this->selectField($this->t('Flock or pair, if known'), ['brood', 'flock'], $flocks);
+    }
+    $card['breed'] = $this->selectField($this->t('Breed'), ['brood', 'breed'], array_combine($breeds, $breeds));
+    $card['hatched'] = $this->numberField($this->t('Hatched'), ['brood', 'hatched']);
+    $card['date'] = $this->dateField($this->t('Date hatched, if not today'), ['brood', 'date'], $this->time->getCurrentTime());
+    $card['brooder'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('In the brooder, not with the parent'),
+      '#parents' => ['brood', 'brooder'],
+    ];
+    return $card;
+  }
+
+  /**
    * List the incubators chosen in the settings.
    */
   protected function incubators(): array {
@@ -327,6 +352,7 @@ class Incubation extends QuickFormBase {
       'id' => $form_state->getValue('round_id'),
       'batches' => $form_state->getValue('batches'),
       'set' => $form_state->getValue('set'),
+      'brood' => $form_state->getValue('brood'),
     ]);
     if ($logs) {
       $this->messenger()->addStatus($this->formatPlural(count($logs), 'Saved 1 record.', 'Saved @count records.'));
