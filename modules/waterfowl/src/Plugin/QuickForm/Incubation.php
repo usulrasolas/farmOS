@@ -21,7 +21,7 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
-use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
+use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
 use Drupal\log\Entity\LogInterface;
 
 /**
@@ -45,7 +45,7 @@ use Drupal\log\Entity\LogInterface;
 )]
 class Incubation extends QuickFormBase {
 
-  use NumberFieldTrait;
+  use PhoneFormTrait;
 
   public function __construct(
     array $configuration,
@@ -244,13 +244,7 @@ class Incubation extends QuickFormBase {
    * Build the card to set new eggs.
    */
   protected function setCard(bool $open): array {
-    $flocks = [];
-    foreach ($this->flockList->load() as ['flock' => $flock, 'members' => $members]) {
-      $flocks[$flock->id()] = $flock->label();
-      foreach ($members as $member) {
-        $flocks[$member->id()] = '– ' . $member->label();
-      }
-    }
+    $flocks = $this->flockOptions($this->flockList->load());
     $card = [
       '#type' => 'details',
       '#title' => $this->t('Set eggs'),
@@ -274,31 +268,6 @@ class Incubation extends QuickFormBase {
     }
     $card['date'] = $this->dateField($this->t('Date set, if not today'), ['set', 'date'], $this->time->getCurrentTime());
     return $card;
-  }
-
-  /**
-   * Build a drop-down list that starts blank.
-   */
-  protected function selectField(TranslatableMarkup $title, array $parents, array $options): array {
-    return [
-      '#type' => 'select',
-      '#title' => $title,
-      '#options' => $options,
-      '#empty_option' => $this->t('- Choose -'),
-      '#parents' => $parents,
-    ];
-  }
-
-  /**
-   * Build a box for a date up to today.
-   */
-  protected function dateField(TranslatableMarkup $title, array $parents, int $now): array {
-    return [
-      '#type' => 'date',
-      '#title' => $title,
-      '#attributes' => ['max' => date('Y-m-d', $now)],
-      '#parents' => $parents,
-    ];
   }
 
   /**

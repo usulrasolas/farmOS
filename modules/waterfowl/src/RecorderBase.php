@@ -15,6 +15,7 @@ use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Traits\QuickQuantityTrait;
 use Drupal\log\Entity\Log;
 use Drupal\log\Entity\LogInterface;
@@ -81,6 +82,17 @@ abstract class RecorderBase {
   }
 
   /**
+   * Check whether an entry was saved before.
+   */
+  public function wasSaved(string $id): bool {
+    return (bool) $this->database->select('farm_waterfowl_round', 'r')
+      ->fields('r', ['id'])
+      ->condition('id', strtolower($id))
+      ->execute()
+      ->fetchField();
+  }
+
+  /**
    * Get the ID of what was sent.
    */
   protected function checkId(array $sent): string {
@@ -99,6 +111,31 @@ abstract class RecorderBase {
   protected function checkTime(array $sent): int {
     $now = $this->time->getCurrentTime();
     return is_int($sent['timestamp'] ?? NULL) && $sent['timestamp'] > 0 ? min($sent['timestamp'], $now) : $now;
+  }
+
+  /**
+   * Read a date. Today keeps the time of entry, and an earlier day is at noon.
+   */
+  protected function date(mixed $date, int $now, string $name): int {
+    if ($date === NULL || $date === date('Y-m-d', $now)) {
+      return $now;
+    }
+    $day = is_string($date) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $date) : FALSE;
+    if (!$day || $day->format('Y-m-d') !== $date) {
+      $this->refuse($this->t('The date for @name could not be read.', ['@name' => $name]));
+    }
+    $noon = $day->setTime(12, 0)->getTimestamp();
+    if ($noon > $now) {
+      $this->refuse($this->t('The date for @name is in the future.', ['@name' => $name]));
+    }
+    return $noon;
+  }
+
+  /**
+   * Check whether a value was filled in. An unticked box is sent as 0.
+   */
+  protected function isFilled(mixed $value): bool {
+    return !in_array(is_string($value) ? trim($value) : $value, [NULL, '', 0, FALSE], TRUE);
   }
 
   /**
@@ -156,6 +193,51 @@ abstract class RecorderBase {
     ]);
     $this->validateAndSave($log);
     return $log;
+  }
+
+  /**
+   * Create the log that says where some young are from then on.
+   *
+   * By itself this doesn't change when to ask about banding them.
+   *
+   * @param \Drupal\asset\Entity\AssetInterface $young
+   *   The young.
+   * @param string $stage
+   *   Either brooder or outside.
+   * @param \Drupal\asset\Entity\AssetInterface|null $flock
+   *   The flock they are with, or NULL if they are on their own.
+   * @param int $timestamp
+   *   Since when.
+   * @param string $name
+   *   The name of the log.
+   * @param \Drupal\quantity\Entity\QuantityInterface[] $quantities
+   *   Quantities to add.
+   */
+  protected function createStageLog(AssetInterface $young, string $stage, ?AssetInterface $flock, int $timestamp, string $name, array $quantities = []): LogInterface {
+    return $this->createLog([
+      'type' => 'incubation',
+      'incubation_step' => $stage,
+      'name' => $this->trimString($name, 255),
+      'timestamp' => $timestamp,
+      'asset' => [$young],
+      'quantity' => $quantities,
+      'is_group_assignment' => TRUE,
+      'group' => $flock ? [$flock] : [],
+    ]);
+  }
+
+  /**
+   * Create the reminder to band some young, which is a pending log.
+   */
+  protected function createBandReminder(AssetInterface $young, int $due, string $status = 'pending'): LogInterface {
+    return $this->createLog([
+      'type' => 'incubation',
+      'incubation_step' => 'band',
+      'name' => $this->trimString("Band: {$young->label()}", 255),
+      'timestamp' => $due,
+      'asset' => [$young],
+      'status' => $status,
+    ]);
   }
 
   /**

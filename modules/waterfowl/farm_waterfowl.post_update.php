@@ -68,3 +68,25 @@ function farm_waterfowl_post_update_incubation() {
     }
   }
 }
+
+/**
+ * Install what banding needs.
+ */
+function farm_waterfowl_post_update_banding() {
+  \Drupal::service('module_installer')->install(['farm_id_tag']);
+  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+  $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
+  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+  foreach (['band_weeks', 'band_again_days', 'count_error'] as $key) {
+    if ($config->get($key) === NULL) {
+      $config->set($key, $defaults[$key]);
+    }
+  }
+  $config->save();
+
+  // The step of an incubation log has new options.
+  $fields = \Drupal::service('entity_field.manager');
+  $fields->clearCachedFieldDefinitions();
+  $step = $fields->getFieldStorageDefinitions('log')['incubation_step'];
+  \Drupal::entityDefinitionUpdateManager()->updateFieldStorageDefinition($step);
+}

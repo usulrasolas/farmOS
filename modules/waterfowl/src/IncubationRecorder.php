@@ -54,6 +54,7 @@ class IncubationRecorder extends RecorderBase {
     TimeInterface $time,
     protected Breeds $breeds,
     protected EggBatches $eggBatches,
+    protected BirdRegister $birdRegister,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -95,17 +96,6 @@ class IncubationRecorder extends RecorderBase {
   }
 
   /**
-   * Check whether an entry was saved before.
-   */
-  public function wasSaved(string $id): bool {
-    return (bool) $this->database->select('farm_waterfowl_round', 'r')
-      ->fields('r', ['id'])
-      ->condition('id', strtolower($id))
-      ->execute()
-      ->fetchField();
-  }
-
-  /**
    * Check an entry and drop everything that was left blank.
    *
    * @return array
@@ -130,13 +120,6 @@ class IncubationRecorder extends RecorderBase {
       'batches' => $batches,
       'set' => $set ? $this->validateSet($set, $now) : NULL,
     ];
-  }
-
-  /**
-   * Check whether a value was filled in. An unticked box is sent as 0.
-   */
-  protected function isFilled(mixed $value): bool {
-    return !in_array(is_string($value) ? trim($value) : $value, [NULL, '', 0, FALSE], TRUE);
   }
 
   /**
@@ -223,24 +206,6 @@ class IncubationRecorder extends RecorderBase {
       'incubator' => $incubator,
       'timestamp' => $timestamp,
     ];
-  }
-
-  /**
-   * Read a date. Today keeps the time of entry, and an earlier day is at noon.
-   */
-  protected function date(mixed $date, int $now, string $name): int {
-    if ($date === NULL || $date === date('Y-m-d', $now)) {
-      return $now;
-    }
-    $day = is_string($date) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $date) : FALSE;
-    if (!$day || $day->format('Y-m-d') !== $date) {
-      $this->refuse($this->t('The date for @name could not be read.', ['@name' => $name]));
-    }
-    $noon = $day->setTime(12, 0)->getTimestamp();
-    if ($noon > $now) {
-      $this->refuse($this->t('The date for @name is in the future.', ['@name' => $name]));
-    }
-    return $noon;
   }
 
   /**
@@ -362,7 +327,8 @@ class IncubationRecorder extends RecorderBase {
   /**
    * Get the record of the young from a batch, which is a head count.
    *
-   * There is one per batch, however many days the hatch takes.
+   * There is one per batch, however many days the hatch takes. Birds that were
+   * banded or moved outside since then have their own records.
    */
   protected function young(AssetInterface $batch, int $timestamp): AssetInterface {
     $storage = $this->entityTypeManager->getStorage('asset');
@@ -372,10 +338,11 @@ class IncubationRecorder extends RecorderBase {
       ->condition('parent', $batch->id())
       ->condition('archived', 0)
       ->sort('id')
-      ->range(0, 1)
       ->execute();
-    if ($ids) {
-      return $storage->load(reset($ids));
+    foreach ($storage->loadMultiple($ids) as $animal) {
+      if (BirdRegister::band($animal) === NULL && $this->birdRegister->stage($animal) !== 'outside') {
+        return $animal;
+      }
     }
     $breed = $batch->get('egg_breed')->entity;
     $young = Asset::create([
@@ -386,6 +353,7 @@ class IncubationRecorder extends RecorderBase {
       'parent' => [$batch],
     ]);
     $this->validateAndSave($young);
+    $this->createBandReminder($young, $this->birdRegister->bandingDue($timestamp));
     return $young;
   }
 

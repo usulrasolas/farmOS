@@ -19,3 +19,13 @@ hatch_results:
   css:
     theme:
       css/hatch_results.css: { }
+birds:
+  css:
+    theme:
+      css/birds.css: { }
+  js:
+    js/birds.js: { }
+  dependencies:
+    - core/drupal
+    - core/once
+    - farm_waterfowl/daily_round

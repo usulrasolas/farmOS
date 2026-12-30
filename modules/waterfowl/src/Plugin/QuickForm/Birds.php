@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl\Plugin\QuickForm;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Uuid\UuidInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
+use Drupal\farm_quick\Attribute\QuickForm;
+use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\BirdRecorder;
+use Drupal\farm_waterfowl\BirdRegister;
+use Drupal\farm_waterfowl\Breeds;
+use Drupal\farm_waterfowl\EggBatches;
+use Drupal\farm_waterfowl\FlockList;
+use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
+
+/**
+ * Birds quick form.
+ *
+ * It has a card for each group of young without bands, a card for birds that
+ * died, were sold, are missing or moved, and a card to add banded birds.
+ */
+#[QuickForm(
+  id: 'birds',
+  label: new TranslatableMarkup('Birds'),
+  description: new TranslatableMarkup('Band young, move them out, add birds, and record deaths, sales and moves.'),
+  helpText: new TranslatableMarkup('Fill in only what you did. Everything is optional.'),
+  permissions: [
+    'access asset collection',
+    'create animal asset',
+    'create observation log',
+    'create incubation log',
+  ],
+)]
+class Birds extends QuickFormBase {
+
+  use PhoneFormTrait;
+
+  public function __construct(
+    array $configuration,
+    $plugin_id,
+    $plugin_definition,
+    EntityTypeManagerInterface $entity_type_manager,
+    AccountInterface $current_user,
+    protected FlockList $flockList,
+    protected Breeds $breeds,
+    protected BirdRegister $register,
+    protected BirdRecorder $recorder,
+    protected TimeInterface $time,
+    protected UuidInterface $uuid,
+  ) {
+    parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function buildForm(array $form, FormStateInterface $form_state) {
+    $form = $this->birdForm($form, 'birds');
+    $now = $this->time->getCurrentTime();
+    $flocks = $this->flockOptions($this->flockList->load());
+    if (!$flocks) {
+      $form['empty'] = [
+        '#markup' => $this->t('There are no flocks yet. <a href=":url">Add a group asset</a> for each flock, and it will show here.', [
+          ':url' => Url::fromRoute('entity.asset.add_page')->toString(),
+        ]),
+      ];
+      $form['actions']['submit']['#access'] = FALSE;
+      return $form;
+    }
+
+    // Young to ask about are open and on top. The rest are closed and below.
+    $form['young'] = ['#tree' => TRUE];
+    $form['change'] = $this->changeCard($flocks);
+    $form['later'] = ['#tree' => TRUE];
+    foreach ($this->register->young($now) as $id => $data) {
+      $due = BirdRegister::isDue($data, $now);
+      $form[$due ? 'young' : 'later'][$id] = $this->youngCard($data, $due, $flocks, $now);
+    }
+    $form['add'] = $this->addCard($flocks, !$this->register->banded());
+    $form['check'] = [
+      '#type' => 'link',
+      '#title' => $this->t('Band check'),
+      '#url' => Url::fromUserInput('/quick/band_check'),
+    ];
+    return $form;
+  }
+
+  /**
+   * Build the card for one group of young.
+   */
+  protected function youngCard(array $data, bool $due, array $flocks, int $now): array {
+    $young = $data['young'];
+    $parents = ['young', $young->id()];
+    $facts = [$this->formatPlural($data['number'], '1 bird without a band', '@count birds without bands')];
+    if ($hatched = (int) $young->get('birthdate')->value) {
+      $days = EggBatches::days($hatched, $now);
+      $facts[] = $days < 14 ? $this->formatPlural($days, '1 day old', '@count days old') : $this->t('@weeks weeks old', ['@weeks' => intdiv($days, 7)]);
+    }
+    $facts[] = match (TRUE) {
+      $data['stage'] === 'outside' && $data['flock'] !== NULL => $this->t('outside with @flock', ['@flock' => $data['flock']->label()]),
+      $data['stage'] === 'outside' => $this->t('outside'),
+      $data['stage'] === 'brooder' => $this->t('in the brooder'),
+      default => $this->t('not moved yet'),
+    };
+
+    $card = [
+      '#type' => 'details',
+      '#title' => $young->label(),
+      '#open' => $due,
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'facts' => [
+        '#plain_text' => implode(' · ', $facts),
+        '#prefix' => '<div class="daily-round__place">',
+        '#suffix' => '</div>',
+      ],
+      'due' => [
+        '#plain_text' => match (TRUE) {
+          $due => $this->t('Time to band them?'),
+          $data['stopped'] => $this->t('Not being banded'),
+          $data['due'] !== NULL => $this->t('Banding reminder: @date', ['@date' => date('D, M j', $data['due'])]),
+          default => $this->t('No banding reminder, because the hatch date isn’t known'),
+        },
+        '#prefix' => '<div class="daily-round__due">',
+        '#suffix' => '</div>',
+      ],
+    ];
+    if (!$data['stopped']) {
+      $card['answer'] = [
+        '#type' => 'radios',
+        '#title' => $this->t('If you aren’t banding them now'),
+        '#options' => [
+          'later' => $this->t('Not yet, ask again in @days days', ['@days' => $this->register->setting('band_again_days')]),
+          'never' => $this->t('Not banding these'),
+        ],
+        '#attributes' => ['class' => ['birds__choice']],
+        '#parents' => [...$parents, 'answer'],
+      ];
+    }
+
+    $card['bands'] = $this->bandsField($this->t('Bands you put on'), [...$parents, 'bands']);
+    $default = $this->recorder->defaultFlock($data, $now);
+    $card['banded'] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['birds__pair']],
+      'flock' => $this->selectField($this->t('Banded birds go to'), [...$parents, 'flock'], $flocks),
+      'sex' => $this->sexField([...$parents, 'sex']),
+    ];
+    if ($default) {
+      $card['banded']['flock']['#empty_option'] = $default->label();
+    }
+
+    $places = ['brooder' => $this->t('Brooder'), 'outside' => $this->t('Outside, on their own')];
+    foreach ($flocks as $id => $name) {
+      $places["outside:$id"] = $this->t('Outside with @flock', ['@flock' => ltrim((string) $name, '– ')]);
+    }
+    $card['move'] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['birds__pair']],
+      'to' => $this->selectField($this->t('Moved without bands to'), [...$parents, 'to'], $places),
+      'number' => $this->numberField($this->t('How many, if not all'), [...$parents, 'number']),
+    ];
+    $card['gone'] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['birds__pair']],
+      'died' => $this->numberField($this->t('Died'), [...$parents, 'died']),
+      'sold' => $this->numberField($this->t('Sold without bands'), [...$parents, 'sold']),
+    ];
+    $card['when'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Not today?'),
+      'date' => $this->dateField($this->t('Date it was done'), [...$parents, 'date'], $now),
+    ];
+    return $card;
+  }
+
+  /**
+   * Build the card for banded birds that left or moved.
+   */
+  protected function changeCard(array $flocks): array {
+    return [
+      '#type' => 'details',
+      '#title' => $this->t('Died, sold, missing or moved'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      '#access' => (bool) $this->register->banded() || $this->register->banded(TRUE),
+      'bands' => $this->bandsField($this->t('Band numbers'), ['change', 'bands']),
+      'what' => [
+        '#type' => 'radios',
+        '#title' => $this->t('What happened?'),
+        '#options' => [
+          'died' => $this->t('Died'),
+          'sold' => $this->t('Sold'),
+          'missing' => $this->t('Missing'),
+          'moved' => $this->t('Moved or came back'),
+        ],
+        '#attributes' => ['class' => ['birds__choice']],
+        '#parents' => ['change', 'what'],
+      ],
+      'flock' => $this->selectField($this->t('Moved to'), ['change', 'flock'], $flocks),
+      'note' => [
+        '#type' => 'textarea',
+        '#title' => $this->t('Note'),
+        '#rows' => 2,
+        '#parents' => ['change', 'note'],
+      ],
+      'date' => $this->dateField($this->t('Date, if not today'), ['change', 'date'], $this->time->getCurrentTime()),
+    ];
+  }
+
+  /**
+   * Build the card to add banded birds that the farm already has.
+   */
+  protected function addCard(array $flocks, bool $open): array {
+    $breeds = array_keys($this->breeds->load());
+    return [
+      '#type' => 'details',
+      '#title' => $this->t('Add banded birds'),
+      '#open' => $open,
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'hint' => [
+        '#markup' => '<p class="daily-round__hint">' . $this->t('For birds you have now, or bought. Enter all birds of one breed in one flock at once.') . '</p>',
+      ],
+      'bands' => $this->bandsField($this->t('Band numbers'), ['add', 'bands']),
+      'breed' => $this->selectField($this->t('Breed'), ['add', 'breed'], array_combine($breeds, $breeds)),
+      'other' => [
+        '#type' => 'textfield',
+        '#title' => $this->t('Or another breed'),
+        '#maxlength' => 100,
+        '#attributes' => ['autocomplete' => 'off'],
+        '#parents' => ['add', 'other'],
+      ],
+      'where' => [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['birds__pair']],
+        'flock' => $this->selectField($this->t('Flock'), ['add', 'flock'], $flocks),
+        'sex' => $this->sexField(['add', 'sex']),
+      ],
+    ];
+  }
+
+  /**
+   * Build a drop-down list for the sex.
+   */
+  protected function sexField(array $parents): array {
+    $field = $this->selectField($this->t('Sex'), $parents, ['F' => $this->t('Female'), 'M' => $this->t('Male')]);
+    $field['#empty_option'] = $this->t('Not known');
+    return $field;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function validateForm(array &$form, FormStateInterface $form_state) {
+    if ($error = $this->validateBirds($form_state->getValues())) {
+      $form_state->setErrorByName('', $error);
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state) {
+    $this->submitBirds($form_state->getValues());
+  }
+
+}

@@ -49,3 +49,12 @@ farm_waterfowl.settings:
       sequence:
         type: integer
         label: 'Asset ID'
+    band_weeks:
+      type: integer
+      label: 'Weeks from the hatch to the banding reminder'
+    band_again_days:
+      type: integer
+      label: 'Days from "Not yet" to the next banding reminder'
+    count_error:
+      type: integer
+      label: 'Birds that a daily count is usually off by'

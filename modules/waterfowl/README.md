@@ -1,10 +1,12 @@
 # Waterfowl
 
-Adds two quick forms that are laid out for a phone:
+Adds quick forms that are laid out for a phone:
 
 - **Daily round** records a whole round of the flocks on one page: feed, eggs, an
   estimated bird count, and any problem.
 - **Incubation** sets eggs, shows what is due, and records candling and hatches.
+- **Birds** bands young, adds birds, and records deaths, sales and moves.
+- **Band check** shows which banded birds are present, missing or unexpected.
 
 It doesn't change any other farmOS module.
 
@@ -43,8 +45,8 @@ amount saves nothing.
 | Problem | Observation log with the Priority flag | Pending, so it stays open until somebody closes it |
 
 The bird count is only an estimate. It never adjusts inventory and never changes
-a bird's own record. A death is also only reported here: archive the bird's
-record, or adjust the inventory, when closing the problem.
+a bird's own record. A death is also only reported here: record it on the Birds
+form when closing the problem.
 
 Feed for flocks that eat together is known only as a total, so feed per dozen eggs
 can be worked out for the feeding group and not for one flock in it. Feed logs
@@ -108,9 +110,72 @@ rely on the quantity labels, so keep those when editing a log.
 Farm ducks that share a pen are one flock, so their fertility is known for the
 flock and not for a breed in it.
 
+## Birds and bands
+
+A banded bird is one animal asset with a leg band tag. Young without bands are one
+animal asset with a head count, which a hatch makes. The band records are what the
+farm goes by. A daily count or a band check never changes them.
+
+Open **Quick forms > Birds** (`/quick/birds`):
+
+| Entry | What it saves |
+| --- | --- |
+| Add banded birds | One animal asset per band, and one log that puts them in their flock |
+| Bands you put on | The same, and takes that number off the head count of the young. The birds keep the hatch date and the parents of the young |
+| Moved without bands | A log with the new place. If only some moved, they get their own head count |
+| Died, or Sold without bands | A log that lowers the head count |
+| Died, Sold or Missing | A log that takes the birds out of their flock, and archives them |
+| Moved or came back | A log that puts the birds in the flock. This also undoes a bird that was archived by mistake |
+
+Bands are typed with commas or new lines between them. `101 to 130` is a run of 30
+bands, and `red 101 to 130` works too. At most 300 are taken at once. A dash is not
+a run, because it can be part of a band. Bands are unique among the birds on
+record, ignoring case and spaces. If two kinds of birds have the same numbers, put
+something in front, such as `goose 5`.
+
+### Reminders to band
+
+With H the hatch date, the first reminder is on H + 9 weeks. Each “Not yet” moves
+it to 7 days after that. When young move from the incubator or brooder to the
+outside, the reminder is right away, at any age. It ends when none are left without
+a band, or with “Not banding these”. Both numbers are set at
+`/farm/settings/waterfowl`.
+
+The reminder is one pending log for each group of young. It shows on top of the
+daily round and under Upcoming tasks on the dashboard.
+
+### Band check
+
+Open **Quick forms > Band check** (`/quick/band_check`). With E the birds on record
+in the flock, and S the birds seen:
+
+- Present = E ∩ S
+- Not seen = E − S
+- Not on the list = S − E, such as a bird from another flock
+
+Each bird that wasn't seen stays on record, and stays on the list, until someone
+says what happened to it.
+
+A flock has B banded birds and U young without bands, so R = B + U. Banding k of
+the young gives (B + k) + (U − k), so R stays the same.
+
+### When a band check is suggested
+
+A daily count c is compared with R at the time of that count, so a sale after it
+doesn't matter. With the last n counts since the last check (at most 3, not older
+than 14 days), and M birds that check didn't find:
+
+- d = average of (R − c) − M
+- A check is suggested when |d| > 2σ ÷ √n
+
+σ is how far a single count is usually off, which is 2 birds until you change it in
+the settings. For example, 60 birds and counts of 58, 56 and 57 give d = 3, which
+is more than 2 × 2 ÷ √3 = 2.3. A single count of 57 also gives 3, but its limit is
+4. Both are tests. This assumes that counts are off evenly in both directions.
+
 ## Why a round is never lost or saved twice
 
-This holds for incubation entries too.
+This holds for the other forms too.
 
 1. Pressing Save writes the round, with a new random ID, to the phone's storage.
    Only then is it sent.

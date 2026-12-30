@@ -17,3 +17,8 @@ breeds:
   - { name: 'Toulouse goose', candle: 7, lockdown: 27, hatch: 30 }
   - { name: 'Dewlap Toulouse goose', candle: 7, lockdown: 27, hatch: 30 }
 incubators: { }
+# Weeks after the hatch, and days after each "Not yet", to ask about banding.
+band_weeks: 9
+band_again_days: 7
+# How many birds a single daily count is usually off by.
+count_error: 2

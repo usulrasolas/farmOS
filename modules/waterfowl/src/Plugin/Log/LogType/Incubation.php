@@ -30,6 +30,9 @@ class Incubation extends FarmLogType {
         'candle' => $this->t('Candling'),
         'lockdown' => $this->t('Move to hatcher'),
         'hatch' => $this->t('Hatch'),
+        'brooder' => $this->t('Move to brooder'),
+        'outside' => $this->t('Move outside'),
+        'band' => $this->t('Banding'),
       ],
       'required' => TRUE,
       'weight' => [

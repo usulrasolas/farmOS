@@ -158,7 +158,7 @@ class IncubationTest extends WaterfowlTestBase {
 
     $logs = $this->step($batch, ['hatched' => '230']);
     $this->assertStringStartsWith('Hatched 230 of 300: ', $logs[0]->label());
-    $this->assertSame(['set done', 'candle done', 'lockdown done', 'hatch done'], $this->statuses());
+    $this->assertSame(['set done', 'candle done', 'lockdown done', 'hatch done', 'band pending'], $this->statuses());
     $batch = Asset::load($batch->id());
     $this->assertTrue((bool) $batch->get('archived')->value);
     $data = $this->read($batch);
@@ -189,7 +189,7 @@ class IncubationTest extends WaterfowlTestBase {
     $batch = $this->setEggs('12', 28);
     $this->step($batch, ['hatched' => '4', 'more' => '1', 'date' => $this->daysAgo(1)]);
     $this->assertFalse((bool) Asset::load($batch->id())->get('archived')->value);
-    $this->assertSame(['set done', 'candle abandoned', 'lockdown abandoned', 'hatch pending', 'hatch done'], $this->statuses());
+    $this->assertSame(['set done', 'candle abandoned', 'lockdown abandoned', 'hatch pending', 'band pending', 'hatch done'], $this->statuses());
 
     $logs = $this->step($batch, ['hatched' => '3']);
     $this->assertStringStartsWith('Hatched 7 of 12: ', $logs[0]->label());

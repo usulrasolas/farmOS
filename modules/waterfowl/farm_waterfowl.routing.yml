@@ -16,6 +16,15 @@ farm_waterfowl.incubation:
     _permission: 'access asset collection,create egg_batch asset,create animal asset,create incubation log'
     _csrf_request_header_token: 'TRUE'
 
+farm_waterfowl.birds:
+  path: '/farm/waterfowl/birds'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\RoundController::saveBirds'
+  methods: [POST]
+  requirements:
+    _permission: 'access asset collection,create animal asset,create observation log,create incubation log'
+    _csrf_request_header_token: 'TRUE'
+
 farm_waterfowl.hatches:
   path: '/farm/waterfowl/hatches'
   defaults:
