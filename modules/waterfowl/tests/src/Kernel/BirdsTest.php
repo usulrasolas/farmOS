@@ -235,7 +235,7 @@ class BirdsTest extends WaterfowlTestBase {
     $this->assertSame([
       "Banded 5: {$young->label()}, bands 101, 102, 103, 104, 105",
       "Died without bands: 1 of {$young->label()}",
-      "Sold without bands: 2 of {$young->label()}",
+      "Sold 2 of {$young->label()}",
     ], array_map(fn ($log) => $log->label(), $logs));
     $this->assertSame(4, $this->read($young)['number']);
 

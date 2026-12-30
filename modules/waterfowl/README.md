@@ -9,6 +9,7 @@ Adds quick forms that are laid out for a phone:
 - **Band check** shows which banded birds are present, missing or unexpected.
 - **Medicine** records what birds were given, and which eggs and birds can't be
   sold yet.
+- **Sales** records eggs, ducklings and adult stock that were sold or promised.
 
 It doesn't change any other farmOS module.
 
@@ -131,8 +132,8 @@ Open **Quick forms > Birds** (`/quick/birds`):
 | Add banded birds | One animal asset per band, and one log that puts them in their flock |
 | Bands you put on | The same, and takes that number off the head count of the young. The birds keep the hatch date and the parents of the young |
 | Moved without bands | A log with the new place. If only some moved, they get their own head count |
-| Died, or Sold without bands | A log that lowers the head count |
-| Died, Sold or Missing | A log that takes the birds out of their flock, and archives them |
+| Died, or Sold without bands | A log that lowers the head count. For a sale it is a sale log |
+| Died, Sold or Missing | A log that takes the birds out of their flock, and archives them. For a sale it is a sale log |
 | Moved or came back | A log that puts the birds in the flock. This also undoes a bird that was archived by mistake |
 
 A band is a color and a number, and either can be missing. Red 5 and Blue 5 are two
@@ -264,6 +265,46 @@ entered with it. The log keeps every earlier version.
 
 Only medicine that is entered on this form makes a hold. A medical log that is added
 elsewhere in farmOS doesn't.
+
+## Sales
+
+Open **Quick forms > Sales** (`/quick/sales`). Only what was sold and how many is
+needed. The buttons fill in the egg sales that were made most often in the last 50,
+so a usual sale is one tap and Save.
+
+| Entry | What it saves |
+| --- | --- |
+| Eggs | A sale log with the number, and the flock if it is known |
+| Ducklings, goslings and others without bands | A sale log that lowers their head count |
+| Adult stock, by band | A sale log that takes the birds out of their flock, and archives them. It is the same log that the Birds form makes |
+| Not on record | A sale log that changes no bird |
+| Promised for a later day | The same log, but pending. It changes no bird until it is handed over |
+
+A price is for everything in that part of the sale, in US dollars. A buyer's name is
+optional, and nothing else about the buyer is asked. What was promised for today or
+earlier shows on the daily round. Selling eggs doesn't change an inventory of eggs.
+
+### Selling something on hold
+
+A sale of something on hold is refused, with what is on hold and why. If it is sold
+anyway, enter why under **Sell something on hold**. The reason and the holds are kept
+in the notes of the sale.
+
+Eggs are checked by the days they can have been laid. With S the day of the sale and
+K the most days that eggs are kept (45 until you change it at
+`/farm/settings/waterfowl`), those are the days from S − K to S. Entering the first or
+last day they were laid narrows that down, and so does the flock. Without a flock, a
+hold on any flock counts. Birds are checked on day S.
+
+A promise is checked twice. When it is made, only the day it is promised for counts,
+because its eggs can still be laid. When it is handed over it is checked like any
+other sale, because a treatment can have started since.
+
+### Why not the Ledger module
+
+[farmOS Ledger](https://www.drupal.org/project/farm_ledger) also has a sale log, but
+it doesn't know about flocks, head counts or holds, and it has to be installed
+separately. The log type here has its own ID, so both can be used on one site.
 
 ## Why a round is never lost or saved twice
 

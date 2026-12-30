@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl\Plugin\QuickForm;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Uuid\UuidInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
+use Drupal\farm_quick\Attribute\QuickForm;
+use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\BirdRegister;
+use Drupal\farm_waterfowl\FlockList;
+use Drupal\farm_waterfowl\Holds;
+use Drupal\farm_waterfowl\SaleRecorder;
+use Drupal\farm_waterfowl\Sales as SaleReader;
+use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
+
+/**
+ * Sales quick form.
+ *
+ * Eggs are on top and always open, because they are sold most often. Only the
+ * number is needed. Something that is promised gets a card of its own until it
+ * is handed over.
+ */
+#[QuickForm(
+  id: 'sales',
+  label: new TranslatableMarkup('Sales'),
+  description: new TranslatableMarkup('Record eggs, ducklings and adult stock that were sold or promised.'),
+  helpText: new TranslatableMarkup('Only what you sold and how many is needed. Everything else is optional.'),
+  permissions: [
+    'access asset collection',
+    'create waterfowl_sale log',
+  ],
+)]
+class Sales extends QuickFormBase {
+
+  use PhoneFormTrait;
+
+  public function __construct(
+    array $configuration,
+    $plugin_id,
+    $plugin_definition,
+    EntityTypeManagerInterface $entity_type_manager,
+    AccountInterface $current_user,
+    protected FlockList $flockList,
+    protected BirdRegister $register,
+    protected Holds $holds,
+    protected SaleReader $sales,
+    protected SaleRecorder $recorder,
+    protected TimeInterface $time,
+    protected UuidInterface $uuid,
+  ) {
+    parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function buildForm(array $form, FormStateInterface $form_state) {
+    $form = $this->birdForm($form, 'sales', 'farm_waterfowl.sales');
+    $form['#attached']['library'][] = 'farm_waterfowl/sales';
+    $form['#attached']['drupalSettings']['farmWaterfowl']['recent'] = $this->sales->recent();
+    $now = $this->time->getCurrentTime();
+    $today = Holds::day($now);
+    $flocks = $this->flockOptions($this->flockList->load());
+
+    // Holds that are over still matter for the eggs that were laid in them.
+    $held = [];
+    foreach ($this->sales->eggHolds($this->sales->oldest($today), $today, NULL) as $line) {
+      $held[] = $this->t('Don’t sell @eggs', ['@eggs' => $line]);
+    }
+    $open = (bool) $held;
+    foreach ($this->holds->current() as $treatment) {
+      array_push($held, ...$this->holds->describe($treatment, FALSE));
+    }
+    $form['holds'] = [
+      '#theme' => 'item_list',
+      '#items' => $held,
+      '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
+      '#access' => (bool) $held,
+    ];
+
+    $form['eggs'] = [
+      '#type' => 'fieldset',
+      '#title' => $this->t('Eggs'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'kind' => [
+        '#type' => 'radios',
+        '#title' => $this->t('Kind'),
+        '#title_display' => 'invisible',
+        '#options' => ['' => $this->t('Table eggs'), 'hatching' => $this->t('Hatching eggs')],
+        '#default_value' => '',
+        '#attributes' => ['class' => ['birds__colors']],
+        '#parents' => ['sale', 'eggs', 'kind'],
+      ],
+      'amounts' => [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['sales__amounts']],
+      ],
+      'numbers' => $this->amountFields(['sale', 'eggs'], $this->t('How many eggs')),
+      'laid' => [
+        '#type' => 'details',
+        '#title' => $this->t('Which flock, or when they were laid'),
+        '#open' => $open,
+      ] + $this->laidFields(['sale', 'eggs'], $flocks),
+    ];
+
+    $form['promised'] = ['#tree' => TRUE];
+    foreach ($this->sales->promised() as $id => $promise) {
+      if ($promise['log']->access('update', $this->currentUser)) {
+        $form['promised'][$id] = $this->promiseCard($promise, $flocks);
+      }
+    }
+
+    $young = ['other' => $this->t('Not on record')];
+    foreach ($this->register->young($now) as $id => $data) {
+      $young = [$id => $this->t('@young (@number left)', ['@young' => $data['young']->label(), '@number' => $data['number']])] + $young;
+    }
+    $form['young'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Ducklings, goslings and others without bands'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'who' => $this->selectField($this->t('Which ones'), ['sale', 'young', 'who'], $young),
+      'numbers' => $this->amountFields(['sale', 'young'], $this->t('How many')),
+    ];
+    $colors = $this->register->colorOptions();
+    $banded = (bool) $this->register->banded();
+    $form['birds'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Adult stock'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'color' => [
+        '#type' => 'radios',
+        '#title' => $this->t('Band color'),
+        '#options' => ['' => $this->t('None')] + $colors,
+        '#default_value' => '',
+        '#attributes' => ['class' => ['birds__colors']],
+        '#parents' => ['sale', 'birds', 'color'],
+        '#access' => $banded && $colors,
+      ],
+      'bands' => $this->bandsField($this->t('Band numbers'), ['sale', 'birds', 'bands']) + ['#access' => $banded],
+      'numbers' => $this->amountFields(['sale', 'birds'], $this->t('Or how many not on record')),
+    ];
+
+    $form['buyer'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Buyer, or promised for later'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'name' => $this->textField($this->t('Buyer'), ['buyer', 'name'], 255),
+      'promise' => [
+        '#type' => 'date',
+        '#title' => $this->t('Not handed over yet? Promised for'),
+        '#attributes' => ['min' => $today],
+        '#parents' => ['buyer', 'promise'],
+      ],
+      'note' => $this->textField($this->t('Short note'), ['buyer', 'note'], 1000),
+      'date' => $this->dateField($this->t('Sold on, if not today'), ['buyer', 'date'], $now),
+    ];
+    $form['hold'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Sell something on hold'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'why' => $this->textField($this->t('Why it is sold anyway'), ['hold', 'why'], 1000),
+      'hint' => [
+        '#markup' => '<p class="daily-round__hint">' . $this->t('Eggs or birds on hold can have medicine left in them. The reason stays on the record.') . '</p>',
+      ],
+    ];
+    $all = Url::fromUserInput('/logs/waterfowl_sale');
+    $form['all'] = [
+      '#type' => 'link',
+      '#title' => $this->t('All sales'),
+      '#url' => $all,
+      '#access' => $all->access($this->currentUser),
+    ];
+    return $form;
+  }
+
+  /**
+   * Build the card for something that was promised.
+   */
+  protected function promiseCard(array $promise, array $flocks): array {
+    $log = $promise['log'];
+    $parents = ['promised', $log->id()];
+    $eggs = SaleReader::isEggs($log);
+    return [
+      '#type' => 'fieldset',
+      '#title' => $log->label(),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set', 'sales__promise']],
+      'due' => [
+        '#plain_text' => $this->t('For @day', ['@day' => Holds::format(Holds::day((int) $log->get('timestamp')->value))]),
+        '#prefix' => '<div class="daily-round__due">',
+        '#suffix' => '</div>',
+      ],
+      'note' => [
+        '#plain_text' => (string) $log->get('notes')->value,
+        '#prefix' => '<div class="daily-round__place">',
+        '#suffix' => '</div>',
+        '#access' => (string) $log->get('notes')->value !== '',
+      ],
+      'holds' => [
+        '#theme' => 'item_list',
+        '#items' => array_map(fn ($line) => $this->t('On hold: @what', ['@what' => $line]), $promise['holds']),
+        '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
+        '#access' => (bool) $promise['holds'],
+      ],
+      'status' => [
+        '#type' => 'radios',
+        '#title' => $this->t('What happened?'),
+        '#title_display' => 'invisible',
+        '#options' => [
+          '' => $this->t('Still promised'),
+          'done' => $this->t('Handed over'),
+          'off' => $this->t('Called off'),
+        ],
+        '#default_value' => '',
+        '#attributes' => ['class' => ['birds__colors', 'sales__choice']],
+        '#parents' => [...$parents, 'status'],
+      ],
+      'more' => [
+        '#type' => 'details',
+        '#title' => $eggs ? $this->t('Other price, or which eggs') : $this->t('Other price'),
+        '#open' => $eggs && $promise['holds'],
+        'price' => $this->priceField([...$parents, 'price']),
+      ] + ($eggs ? $this->laidFields($parents, $flocks) : []),
+    ];
+  }
+
+  /**
+   * Build the boxes for a number and a price.
+   */
+  protected function amountFields(array $parents, TranslatableMarkup $title): array {
+    return [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['birds__pair']],
+      'number' => $this->numberField($title, [...$parents, 'number']),
+      'price' => $this->priceField([...$parents, 'price']),
+    ];
+  }
+
+  /**
+   * Build a box for a price.
+   */
+  protected function priceField(array $parents): array {
+    $field = $this->numberField($this->t('Price for all, $'), $parents);
+    $field['#attributes']['inputmode'] = 'decimal';
+    return $field;
+  }
+
+  /**
+   * Build a box for text.
+   */
+  protected function textField(TranslatableMarkup $title, array $parents, int $max): array {
+    return [
+      '#type' => 'textfield',
+      '#title' => $title,
+      '#maxlength' => $max,
+      '#attributes' => ['autocomplete' => 'off'],
+      '#parents' => $parents,
+    ];
+  }
+
+  /**
+   * Build the fields that tell which eggs were sold.
+   */
+  protected function laidFields(array $parents, array $flocks): array {
+    $now = $this->time->getCurrentTime();
+    $flock = $this->selectField($this->t('Laid by'), [...$parents, 'flock'], $flocks);
+    $flock['#empty_option'] = $this->t('Any, or not known');
+    return [
+      'flock' => $flock,
+      'days' => [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['birds__pair']],
+        'from' => $this->dateField($this->t('First egg laid'), [...$parents, 'from'], $now),
+        'to' => $this->dateField($this->t('Last egg laid'), [...$parents, 'to'], $now),
+      ],
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function validateForm(array &$form, FormStateInterface $form_state) {
+    if ($error = $this->validateBirds($form_state->getValues())) {
+      $form_state->setErrorByName('', $error);
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state) {
+    $this->submitBirds($form_state->getValues());
+  }
+
+}

@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\asset\Entity\AssetInterface;
+use Drupal\log\Entity\LogInterface;
+
+/**
+ * Reads sales, and checks what is sold against the holds.
+ */
+class Sales {
+
+  use StringTranslationTrait;
+
+  /**
+   * The log type of a sale.
+   */
+  public const string TYPE = 'waterfowl_sale';
+
+  /**
+   * Quantity labels. Reports rely on these.
+   */
+  public const array EGGS = [
+    'table_eggs' => 'Table eggs sold',
+    'hatching_eggs' => 'Hatching eggs sold',
+  ];
+  public const string BIRDS = 'Sold';
+  public const string PRICE = 'Price';
+
+  /**
+   * The unit of a price.
+   */
+  public const string CURRENCY = 'USD';
+
+  public function __construct(
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected AccountInterface $currentUser,
+    protected ConfigFactoryInterface $configFactory,
+    protected TimeInterface $time,
+    protected Holds $holds,
+  ) {}
+
+  /**
+   * Get the first day on which eggs that are sold on a day can have been laid.
+   */
+  public function oldest(string $day): string {
+    return HoldMath::addDays($day, -(int) $this->configFactory->get('farm_waterfowl.settings')->get('egg_keep_days'));
+  }
+
+  /**
+   * Say which holds cover some eggs.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
+   *   One line for each flock and medicine.
+   */
+  public function eggHolds(string $from, string $to, ?AssetInterface $flock): array {
+    $lines = [];
+    foreach ($this->holds->eggs($from, $to, $flock) as $hold) {
+      $values = [
+        '@flock' => $hold['flock']->label(),
+        '@from' => Holds::format($hold['from']),
+        '@product' => $hold['treatment']['product'],
+      ];
+      $lines[] = $hold['until'] === NULL
+        ? $this->t('eggs from @flock laid since @from (@product)', $values)
+        : $this->t('eggs from @flock laid @from to @until (@product)', $values + ['@until' => Holds::format($hold['until'])]);
+    }
+    return $lines;
+  }
+
+  /**
+   * Say which holds cover some birds.
+   *
+   * @param \Drupal\asset\Entity\AssetInterface[] $birds
+   *   The birds. If there are none they aren't on record, and could be any that
+   *   are on hold.
+   * @param string $day
+   *   The day they are sold.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
+   *   One line for each bird and medicine.
+   */
+  public function birdHolds(array $birds, string $day): array {
+    $lines = [];
+    foreach ($birds as $bird) {
+      foreach ($this->holds->bird($bird, $day) as ['treatment' => $treatment, 'until' => $until]) {
+        $lines[] = $this->birdLine((string) $bird->label(), $until, $treatment['product']);
+      }
+    }
+    if (!$birds) {
+      foreach ($this->holds->current() as $treatment) {
+        $until = HoldMath::later($treatment['eggs_until'], $treatment['birds_until']);
+        if (HoldMath::overlaps($day, $day, $treatment['start'], $until)) {
+          $lines[] = $this->birdLine((string) $this->t('a bird that is not on record, which could be a treated one'), $until, $treatment['product']);
+        }
+      }
+    }
+    return $lines;
+  }
+
+  /**
+   * Write one line about a bird on hold.
+   */
+  protected function birdLine(string $bird, ?string $until, string $product): TranslatableMarkup {
+    return $until === NULL
+      ? $this->t('@bird, with no end yet (@product)', ['@bird' => $bird, '@product' => $product])
+      : $this->t('@bird up to @until (@product)', ['@bird' => $bird, '@until' => Holds::format($until), '@product' => $product]);
+  }
+
+  /**
+   * Load what was promised and not handed over yet, with the first due on top.
+   *
+   * @return array
+   *   Arrays with the keys log and holds, keyed by log ID. The holds are lines
+   *   about what couldn't be handed over today.
+   */
+  public function promised(): array {
+    $storage = $this->entityTypeManager->getStorage('log');
+    $ids = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', self::TYPE)
+      ->condition('status', 'pending')
+      ->sort('timestamp')
+      ->sort('id')
+      ->execute();
+    $today = Holds::day($this->time->getCurrentTime());
+    $promised = [];
+    foreach ($storage->loadMultiple($ids) as $id => $log) {
+      $assets = $log->get('asset')->referencedEntities();
+      $promised[$id] = [
+        'log' => $log,
+        'holds' => self::isEggs($log)
+          ? $this->eggHolds($this->oldest($today), $today, reset($assets) ?: NULL)
+          : $this->birdHolds($assets, $today),
+      ];
+    }
+    return $promised;
+  }
+
+  /**
+   * Check whether a sale is of eggs.
+   */
+  public static function isEggs(LogInterface $log): bool {
+    return isset(self::EGGS[$log->get('sale_item')->value]);
+  }
+
+  /**
+   * Read the number and the price of a sale.
+   *
+   * @return array
+   *   The number, and the price as a decimal or NULL.
+   */
+  public static function amounts(LogInterface $log): array {
+    $number = 0;
+    $price = NULL;
+    foreach ($log->get('quantity')->referencedEntities() as $quantity) {
+      $value = (string) $quantity->get('value')->decimal;
+      if ($quantity->get('label')->value === self::PRICE) {
+        $price = $value;
+      }
+      elseif ($quantity->get('measure')->value === 'count') {
+        $number = (int) $value;
+      }
+    }
+    return [$number, $price];
+  }
+
+  /**
+   * Get the egg sales that were made most often lately, to repeat one.
+   *
+   * @return array
+   *   Arrays with the keys kind, number, price and flock, as on the form.
+   */
+  public function recent(int $limit = 3): array {
+    $storage = $this->entityTypeManager->getStorage('log');
+    $ids = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', self::TYPE)
+      ->condition('status', 'done')
+      ->condition('sale_item', array_keys(self::EGGS), 'IN')
+      ->sort('timestamp', 'DESC')
+      ->sort('id', 'DESC')
+      ->range(0, 50)
+      ->execute();
+    $counts = [];
+    foreach ($storage->loadMultiple($ids) as $log) {
+      [$number, $price] = self::amounts($log);
+      $sale = json_encode([
+        'kind' => $log->get('sale_item')->value === 'hatching_eggs' ? 'hatching' : '',
+        'number' => (string) $number,
+        'price' => (string) $price,
+        'flock' => (string) $log->get('asset')->target_id,
+      ]);
+      $counts[$sale] = ($counts[$sale] ?? 0) + 1;
+    }
+    // Sorting keeps the order of equal counts, so the newest stays first.
+    arsort($counts);
+    return array_map(fn (string $sale) => json_decode($sale, TRUE), array_slice(array_keys($counts), 0, $limit));
+  }
+
+}

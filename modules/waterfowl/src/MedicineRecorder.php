@@ -57,10 +57,11 @@ class MedicineRecorder extends BirdRecorder {
     AccountInterface $current_user,
     TimeInterface $time,
     BirdRegister $register,
+    Sales $sales,
     protected FeedGroups $feedGroups,
     protected Holds $holds,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time, $register);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $register, $sales);
   }
 
   /**
@@ -178,18 +179,6 @@ class MedicineRecorder extends BirdRecorder {
       $this->refuse($this->t('The birds you chose are no longer on record. Reload the page.'));
     }
     return [$young];
-  }
-
-  /**
-   * Read some text.
-   */
-  protected function text(array $values, string $key, int $max = 5000): string {
-    $text = $values[$key] ?? '';
-    $text = is_string($text) ? trim($text) : '';
-    if (mb_strlen($text) > $max) {
-      $this->refuse($this->t('“@text…” is too long.', ['@text' => mb_substr($text, 0, 20)]));
-    }
-    return $text;
   }
 
   /**

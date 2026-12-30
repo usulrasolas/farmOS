@@ -159,3 +159,21 @@ function farm_waterfowl_post_update_medicine() {
     }
   }
 }
+
+/**
+ * Install what sales need.
+ */
+function farm_waterfowl_post_update_sales() {
+  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+  if ($config->get('egg_keep_days') === NULL) {
+    $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
+    $config->set('egg_keep_days', $defaults['egg_keep_days'])->save();
+  }
+  $storage = \Drupal::entityTypeManager()->getStorage('log_type');
+  $values = Yaml::decode((string) file_get_contents("$path/log.type.waterfowl_sale.yml"));
+  if (!$storage->load($values['id'])) {
+    $storage->create($values)->save();
+    \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition('log'), ['farm_waterfowl']);
+  }
+}

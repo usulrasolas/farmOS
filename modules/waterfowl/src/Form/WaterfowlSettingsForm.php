@@ -135,6 +135,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       'band_weeks' => [$this->t('First reminder to band, in weeks after the hatch'), 1],
       'band_again_days' => [$this->t('Remind again after “Not yet”, in days'), 1],
       'count_error' => [$this->t('Birds that a daily count is usually off by'), 0],
+      'egg_keep_days' => [$this->t('Eggs you sell are never older than, in days'), 1],
     ];
     foreach ($numbers as $key => [$title, $min]) {
       $form[$key] = [
@@ -148,6 +149,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
     }
     $form['band_weeks']['#description'] = $this->t('Applies to eggs that hatch from then on.');
     $form['count_error']['#description'] = $this->t('The larger this is, the more the daily counts must differ from the records before a band check is suggested.');
+    $form['egg_keep_days']['#description'] = $this->t('An egg that was laid during a medicine hold stays on hold. A sale is checked against the holds of this many days back, unless you enter when the eggs were laid. Too low a number can miss old eggs.');
     return parent::buildForm($form, $form_state);
   }
 
@@ -263,6 +265,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       ->set('band_weeks', (int) $form_state->getValue('band_weeks'))
       ->set('band_again_days', (int) $form_state->getValue('band_again_days'))
       ->set('count_error', (int) $form_state->getValue('count_error'))
+      ->set('egg_keep_days', (int) $form_state->getValue('egg_keep_days'))
       ->save();
     parent::submitForm($form, $form_state);
   }

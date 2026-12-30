@@ -41,3 +41,5 @@ band_weeks: 9
 band_again_days: 7
 # How many birds a single daily count is usually off by.
 count_error: 2
+# Eggs older than this many days are never sold.
+egg_keep_days: 45

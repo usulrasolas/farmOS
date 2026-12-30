@@ -64,3 +64,6 @@ farm_waterfowl.settings:
     count_error:
       type: integer
       label: 'Birds that a daily count is usually off by'
+    egg_keep_days:
+      type: integer
+      label: 'Days after which eggs are never sold'
