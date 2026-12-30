@@ -19,6 +19,14 @@ hatch_results:
   css:
     theme:
       css/hatch_results.css: { }
+sales:
+  js:
+    js/sales.js: { }
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
+    - farm_waterfowl/birds
 birds:
   css:
     theme:

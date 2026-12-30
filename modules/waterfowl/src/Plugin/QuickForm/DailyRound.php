@@ -21,6 +21,7 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\farm_waterfowl\Sales;
 use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
 
 /**
@@ -57,6 +58,7 @@ class DailyRound extends QuickFormBase {
     protected UuidInterface $uuid,
     protected BirdRegister $register,
     protected Holds $holds,
+    protected Sales $sales,
     protected TimeInterface $time,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
@@ -93,7 +95,7 @@ class DailyRound extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
       ];
     }
-    if ($reminders = $this->reminders($flocks)) {
+    if ($reminders = [...$this->promises(), ...$this->reminders($flocks)]) {
       $form['reminders'] = [
         '#theme' => 'item_list',
         '#items' => $reminders,
@@ -188,6 +190,29 @@ class DailyRound extends QuickFormBase {
       foreach ($this->holds->describe($treatment) as $line) {
         $text = $this->t('@line (@product)', ['@line' => $line, '@product' => $treatment['product']]);
         $lines[] = $link ? ['#type' => 'link', '#title' => $text, '#url' => $url] : ['#markup' => $text];
+      }
+    }
+    return $lines;
+  }
+
+  /**
+   * List what was promised for today or earlier.
+   */
+  protected function promises(): array {
+    $url = Url::fromUserInput('/quick/sales');
+    if (!$url->access($this->currentUser)) {
+      return [];
+    }
+    $today = Holds::day($this->time->getCurrentTime());
+    $lines = [];
+    foreach ($this->sales->promised() as ['log' => $log]) {
+      $day = Holds::day((int) $log->get('timestamp')->value);
+      if ($day <= $today) {
+        $lines[] = [
+          '#type' => 'link',
+          '#title' => $this->t('@day: @promise', ['@day' => Holds::format($day), '@promise' => $log->label()]),
+          '#url' => $url,
+        ];
       }
     }
     return $lines;

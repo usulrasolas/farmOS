@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
+use Drupal\fraction\Fraction;
 use Drupal\log\Entity\LogInterface;
 use Drupal\quantity\Entity\QuantityInterface;
 
@@ -82,6 +84,7 @@ class BirdRecorder extends RecorderBase {
     AccountInterface $current_user,
     TimeInterface $time,
     protected BirdRegister $register,
+    protected Sales $sales,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -466,13 +469,13 @@ class BirdRecorder extends RecorderBase {
     }
     $note = is_string($values['note'] ?? '') ? trim($values['note'] ?? '') : '';
     $timestamp = $this->date($values['date'] ?? NULL, $now, 'these birds');
-    return $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now);
+    return $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now, $this->text($values, 'why', 1000));
   }
 
   /**
    * Check that some birds can be changed.
    */
-  protected function checkChange(array $birds, string $what, ?AssetInterface $flock, int $timestamp, string $note, array &$entered, int $now): array {
+  protected function checkChange(array $birds, string $what, ?AssetInterface $flock, int $timestamp, string $note, array &$entered, int $now, string $why = ''): array {
     foreach ($birds as $id => $bird) {
       if (!$bird->access('update', $this->currentUser)) {
         $this->refuse($this->t('You may not change @bird.', ['@bird' => $bird->label()]));
@@ -483,7 +486,9 @@ class BirdRecorder extends RecorderBase {
       $entered[$id] = $what;
       $timestamp = $this->afterLastMove($bird, $timestamp, $now);
     }
-    return ['birds' => $birds, 'what' => $what, 'flock' => $flock, 'timestamp' => $timestamp, 'note' => $note];
+    $held = $what === 'sold' ? $this->sales->birdHolds($birds, Holds::day($timestamp)) : [];
+    $this->refuseHeld($held, $why);
+    return ['birds' => $birds, 'what' => $what, 'flock' => $flock, 'timestamp' => $timestamp, 'note' => $note, 'held' => $held];
   }
 
   /**
@@ -535,13 +540,110 @@ class BirdRecorder extends RecorderBase {
       }
     }
     $title = $what === 'moved' ? "Moved to {$flock->label()}" : self::FATES[$what];
-    $names = count($birds) === 1 ? (string) reset($birds)->label() : count($birds) . ' birds, bands ' . $this->listed($this->bandsOf($birds));
-    return $this->saveLog("$title: $names", array_values($birds), $change['timestamp'], [
+    $name = "$title: " . $this->names($birds);
+    $values = [
       'is_group_assignment' => TRUE,
       'group' => $flock ? [$flock] : [],
       'quantity' => [$this->countQuantity($what === 'moved' ? 'Moved' : self::FATES[$what], count($birds), 'birds')],
+    ];
+    if ($what === 'sold') {
+      return $this->saveSale($name, array_values($birds), $change['timestamp'], ['sale_item' => 'birds'] + $values, ($change['sale'] ?? []) + ['note' => $change['note']]);
+    }
+    return $this->saveLog($name, array_values($birds), $change['timestamp'], $values + [
       'notes' => ['value' => $change['note'], 'format' => 'default'],
     ]);
+  }
+
+  /**
+   * Name one bird, or the bands of several.
+   */
+  protected function names(array $birds): string {
+    return count($birds) === 1 ? (string) reset($birds)->label() : count($birds) . ' birds, bands ' . $this->listed($this->bandsOf($birds));
+  }
+
+  /**
+   * Read some text.
+   */
+  protected function text(array $values, string $key, int $max = 5000): string {
+    $text = $values[$key] ?? '';
+    $text = is_string($text) ? trim($text) : '';
+    if (mb_strlen($text) > $max) {
+      $this->refuse($this->t('“@text…” is too long.', ['@text' => mb_substr($text, 0, 20)]));
+    }
+    return $text;
+  }
+
+  /**
+   * Refuse to sell something on hold, unless the user says why.
+   *
+   * @param \Drupal\Core\StringTranslation\TranslatableMarkup[] $held
+   *   What is on hold.
+   * @param string $why
+   *   The reason, or blank.
+   */
+  protected function refuseHeld(array $held, string $why): void {
+    if ($held && $why === '') {
+      $this->refuse($this->t('On hold because of medicine: @held. If it is sold anyway, say why under “Sell something on hold” on the Sales form.', [
+        '@held' => $this->listed(array_map(strval(...), $held), 3),
+      ]));
+    }
+  }
+
+  /**
+   * Save something that was sold or promised.
+   *
+   * @param string $name
+   *   What it was.
+   * @param \Drupal\asset\Entity\AssetInterface[] $assets
+   *   The birds, or the flock that laid the eggs.
+   * @param int $timestamp
+   *   When it was sold.
+   * @param array $values
+   *   Other values of the log.
+   * @param array $sale
+   *   Can have the keys buyer, price, note, held, why, promise (the day it is
+   *   promised for) and log (the promise that is handed over now).
+   */
+  protected function saveSale(string $name, array $assets, int $timestamp, array $values, array $sale): LogInterface {
+    $buyer = $sale['buyer'] ?? '';
+    $price = $sale['price'] ?? NULL;
+    if ($price !== NULL) {
+      $fraction = Fraction::createFromDecimal($price);
+      $values['quantity'][] = $this->createQuantity([
+        'type' => 'standard',
+        'measure' => 'value',
+        'label' => Sales::PRICE,
+        'value' => ['numerator' => $fraction->getNumerator(), 'denominator' => $fraction->getDenominator()],
+        'units' => Sales::CURRENCY,
+      ]);
+    }
+    $notes = array_filter([
+      $sale['note'] ?? '',
+      ($sale['held'] ?? []) ? "Sold on hold: {$sale['why']}\n\nOn hold: " . implode('; ', array_map(fn ($line) => Html::decodeEntities((string) $line), $sale['held'])) : '',
+    ], fn (string $note) => $note !== '');
+    $promise = $sale['promise'] ?? NULL;
+    $values += [
+      'type' => Sales::TYPE,
+      'name' => $this->trimString($name . ($buyer === '' ? '' : " to $buyer") . ($price === NULL ? '' : ", \$$price"), 255),
+      'timestamp' => $promise === NULL ? $timestamp : (int) strtotime("$promise 12:00"),
+      'status' => $promise === NULL ? 'done' : 'pending',
+      'asset' => $assets,
+      'buyer' => $buyer,
+      'notes' => ['value' => implode("\n\n", $notes), 'format' => 'default'],
+    ];
+    $log = $sale['log'] ?? NULL;
+    if (!$log) {
+      return $this->createLog($values);
+    }
+    unset($values['type']);
+    $promised = $log->get('quantity')->referencedEntities();
+    foreach ($values as $field => $value) {
+      $log->set($field, $value);
+    }
+    $this->validateAndSave($log);
+    // Otherwise the promised amounts would count along with the sold ones.
+    $this->entityTypeManager->getStorage('quantity')->delete($promised);
+    return $log;
   }
 
   /**
@@ -614,6 +716,8 @@ class BirdRecorder extends RecorderBase {
     if ($steps['answer'] && $steps['to'] && $steps['number'] < $left) {
       $this->refuse($this->t('Only some of @young moved. Save that first, and then answer about banding for each part.', ['@young' => $name]));
     }
+    $steps['held'] = $steps['sold'] ? $this->sales->birdHolds([$young], Holds::day($timestamp)) : [];
+    $this->refuseHeld($steps['held'], $this->text($values, 'why', 1000));
     if (!$steps['bands'] && !$steps['died'] && !$steps['sold'] && !$steps['to'] && !$steps['answer']) {
       $this->refuse($this->t('Enter what you did with @young, not only the date.', ['@young' => $name]));
     }
@@ -668,12 +772,16 @@ class BirdRecorder extends RecorderBase {
         'young' => $young,
       ]);
     }
-    foreach (['died' => 'Died', 'sold' => 'Sold'] as $key => $title) {
-      if ($steps[$key]) {
-        $logs[] = $this->saveLog("$title without bands: {$steps[$key]} of {$young->label()}", [$young], $timestamp, [
-          'quantity' => [$this->adjust($title, $steps[$key], $young, 'decrement')],
-        ]);
-      }
+    if ($steps['died']) {
+      $logs[] = $this->saveLog("Died without bands: {$steps['died']} of {$young->label()}", [$young], $timestamp, [
+        'quantity' => [$this->adjust('Died', $steps['died'], $young, 'decrement')],
+      ]);
+    }
+    if ($steps['sold']) {
+      $logs[] = $this->saveSale("Sold {$steps['sold']} of {$young->label()}", [$young], $timestamp, [
+        'sale_item' => 'young',
+        'quantity' => [$this->adjust(Sales::BIRDS, $steps['sold'], $young, 'decrement')],
+      ], $steps['sale'] ?? []);
     }
     if ($left === 0) {
       $this->finishYoung($data, $timestamp);

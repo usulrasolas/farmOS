@@ -1,0 +1,14 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - farm_log
+  enforced:
+    module:
+      - farm_waterfowl
+id: waterfowl_sale
+label: Sale
+description: ''
+name_pattern: 'Sale [log:id]'
+workflow: farm_log_workflow
+new_revision: true
