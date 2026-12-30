@@ -446,22 +446,30 @@ class Holds {
    *   Whether to say it about eggs too, and not only about birds.
    *
    * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
-   *   At most one line about eggs, and one about birds.
+   *   A line about eggs for all flocks with the same days, and at most one line
+   *   about birds.
    */
   public function describe(array $treatment, bool $eggs = TRUE): array {
     $today = self::day($this->time->getCurrentTime());
     $lines = [];
     $flocks = [];
-    foreach ($eggs ? $this->flocks($treatment) : [] as ['flock' => $flock, 'until' => $until]) {
+    foreach ($eggs ? $this->flocks($treatment) : [] as ['flock' => $flock, 'from' => $from, 'until' => $until]) {
       if ($until === NULL || $until >= $today) {
-        $flocks[$flock->id()] = (string) $flock->label();
+        // All of these days include today, so together they have no gap.
+        $known = $flocks[$flock->id()] ?? ['from' => $from, 'until' => $until];
+        $flocks[$flock->id()] = [
+          'name' => (string) $flock->label(),
+          'from' => min($known['from'], $from),
+          'until' => HoldMath::later($known['until'], $until),
+        ];
       }
     }
-    if ($flocks) {
-      $names = ['@flocks' => implode(', ', $flocks)];
-      $lines[] = $treatment['eggs_until'] === NULL
-        ? $this->t('Don’t sell eggs from @flocks. The hold has no end until the last dose and the days for eggs are entered.', $names)
-        : $this->t('Don’t sell eggs from @flocks laid before @day.', $names + ['@day' => $this->free($treatment['eggs_until'])]);
+    $names = [];
+    foreach ($flocks as ['name' => $name, 'from' => $from, 'until' => $until]) {
+      $names["$from|$until"][] = $name;
+    }
+    foreach ($names as $days => $list) {
+      $lines[] = $this->describeEggs($treatment, implode(', ', $list), ...explode('|', $days));
     }
 
     $males = array_filter($treatment['targets'], fn (AssetInterface $target) => $target->bundle() === 'animal' && $this->isMale($target));
@@ -471,6 +479,30 @@ class Holds {
       $lines[] = $this->describeBirds($treatment, $until, $all_male);
     }
     return $lines;
+  }
+
+  /**
+   * Say which eggs may not be sold.
+   *
+   * @param array $treatment
+   *   The treatment.
+   * @param string $flocks
+   *   The names of the flocks.
+   * @param string $from
+   *   The first day of their hold. It is later than the treatment if a treated
+   *   bird came to them after it.
+   * @param string $until
+   *   The last day, or blank if it has no end yet. It is earlier than the end
+   *   of the hold of the treatment if the bird has left again.
+   */
+  protected function describeEggs(array $treatment, string $flocks, string $from, string $until): TranslatableMarkup {
+    $values = ['@flocks' => $flocks, '@from' => self::format($from)];
+    return match (TRUE) {
+      $until === '' => $this->t('Don’t sell eggs from @flocks. The hold has no end until the last dose and the days for eggs are entered.', $values),
+      $from === $until => $this->t('Don’t sell eggs from @flocks laid on @from.', $values),
+      $from === $treatment['start'] && $until === $treatment['eggs_until'] => $this->t('Don’t sell eggs from @flocks laid before @day.', $values + ['@day' => $this->free($until)]),
+      default => $this->t('Don’t sell eggs from @flocks laid @from to @until.', $values + ['@until' => self::format($until)]),
+    };
   }
 
   /**
