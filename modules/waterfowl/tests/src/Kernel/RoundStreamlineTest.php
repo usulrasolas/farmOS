@@ -306,7 +306,8 @@ class RoundStreamlineTest extends WaterfowlTestBase {
       $quantity = $log->get('quantity')->referencedEntities()[0];
       $quantity->set('value', ['numerator' => $number, 'denominator' => 1]);
       $quantity->save();
-      $log->save();
+      // The page keeps the new revision, as saving the quantity makes one.
+      $log->set('quantity', [$quantity])->save();
       return $this->stored($log);
     };
     $this->assertSame('Eggs: Farm ducks, 24 table', $edit(24)->label());

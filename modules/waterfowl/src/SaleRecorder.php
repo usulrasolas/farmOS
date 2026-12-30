@@ -28,7 +28,8 @@ use Drupal\log\Entity\LogInterface;
  *       'to' => '2027-01-08',
  *     ],
  *     'young' => [
- *       'who' => '(animal asset ID), flock:(group asset ID) or other',
+ *       'who' => '(animal asset ID), flock:(group asset ID), batch:(egg batch
+ *         asset ID) for a promise, or other',
  *       'number' => '4',
  *       'price' => '32',
  *     ],
@@ -228,7 +229,39 @@ class SaleRecorder extends BirdRecorder {
       $flock = $who === 'other' ? NULL : $this->flock(substr($who, 6));
       return $this->validateOther($number, 'young', 'young', $values['price'], $sale, [], $flock);
     }
+    if (str_starts_with((string) $who, 'batch:')) {
+      return $this->validateUnhatched(substr($who, 6), $number, $values['price'], $sale, $now);
+    }
     return $this->validateHeadCount($who, $number, $values['price'], $sale, $now);
+  }
+
+  /**
+   * Check young that are promised before they hatch.
+   *
+   * More can be promised than may hatch, and the list then says so. It only
+   * can't be more than there are eggs.
+   */
+  protected function validateUnhatched(string $id, int $number, ?string $price, array $sale, int $now): callable {
+    $batch = $this->entityTypeManager->getStorage('asset')->load($id);
+    if (!$batch instanceof AssetInterface || $batch->bundle() !== 'egg_batch' || $batch->get('archived')->value || !$batch->access('view', $this->currentUser)) {
+      $this->refuse($this->t('That batch is no longer in the incubator. Reload the page and choose the young that hatched.'));
+    }
+    if ($sale['date'] !== NULL) {
+      $this->refuse($this->t('@batch has not hatched yet, so it can only be promised. Leave out the day it was sold.', ['@batch' => $batch->label()]));
+    }
+    $data = $this->sales->waitingList->read($batch);
+    if ($number > $data['left'] + $data['hatched']) {
+      $this->refuse($this->t('That is more than the @left eggs that @batch has left.', ['@left' => $data['left'], '@batch' => $batch->label()]));
+    }
+    $due = isset($data['due']['hatch']) ? Holds::day((int) $data['due']['hatch']->get('timestamp')->value) : '';
+    $sale['promise'] ??= max($due, Holds::day($now));
+    $sale['price'] = $price;
+    return fn () => [
+      $this->saveSale("Promised $number young from {$batch->label()}", [$batch], $sale['timestamp'], [
+        'sale_item' => 'young',
+        'quantity' => [$this->countQuantity(Sales::BIRDS, $number, 'birds')],
+      ], $sale),
+    ];
   }
 
   /**
@@ -456,6 +489,13 @@ class SaleRecorder extends BirdRecorder {
     }
     // The birds that a number was promised of, unless they have bands.
     $source = $assets[0] ?? NULL;
+    if ($source?->bundle() === 'egg_batch') {
+      $young = $this->sales->waitingList->young($source);
+      if (!$young) {
+        $this->refuse($this->t('Enter the hatch of @batch on the Incubation form first. Then these can be handed over.', ['@batch' => $source->label()]));
+      }
+      return $this->validateHeadCount((int) array_key_first($young), $number, $values['price'], $sale, $now);
+    }
     $flock = $source?->bundle() === 'group' ? $source : NULL;
     if ($item === 'young' && (!$source || $flock)) {
       return $this->validateOther($number, 'young', 'young', $values['price'], $sale, [], $flock);

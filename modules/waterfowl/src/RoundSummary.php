@@ -28,7 +28,13 @@ class RoundSummary {
     protected BirdRegister $register,
     protected FlockList $flockList,
     protected AccountInterface $currentUser,
+    protected Stock $stock,
   ) {}
+
+  /**
+   * The line for eggs and feed that are left. Its two parts start with it too.
+   */
+  public const string STOCK = 'stock';
 
   /**
    * Get the line for a flock.
@@ -74,7 +80,19 @@ class RoundSummary {
   public function lines(?string $day = NULL): array {
     $title = $this->title($day);
     return array_map(fn (array $entries) => ['title' => $title, 'entries' => $entries], $this->entries($day))
-      + array_map(fn (string $line) => ['title' => $line, 'entries' => []], $this->averages());
+      + array_map(fn (string $line) => ['title' => $line, 'entries' => []], $this->averages())
+      + $this->stockLines();
+  }
+
+  /**
+   * Get the lines with what is left, which aren't of one day either.
+   */
+  protected function stockLines(): array {
+    $lines = [];
+    foreach ($this->stock->lines() as $key => $line) {
+      $lines[self::STOCK . "-$key"] = ['title' => $line, 'entries' => []];
+    }
+    return $lines;
   }
 
   /**
@@ -136,7 +154,10 @@ class RoundSummary {
         }
         $flocks = [$flock];
       }
-      if ($log->bundle() === 'input') {
+      if (RoundNames::isStock($log)) {
+        $key = self::STOCK;
+      }
+      elseif ($log->bundle() === 'input') {
         $group = $groups[$this->flocksKey($flocks)] ?? NULL;
         $key = $group === NULL ? NULL : self::feedKey($group);
       }
@@ -176,7 +197,7 @@ class RoundSummary {
     return array_map(function ($quantity) {
       $label = (string) $quantity->get('label')->value;
       $value = (string) (float) $quantity->get('value')->decimal;
-      if ($label === RoundRecorder::FEED) {
+      if (in_array($label, [RoundRecorder::FEED, Stock::FEED], TRUE)) {
         $unit = (string) $quantity->get('units')->entity?->label();
         $feed = $quantity->hasField('material_type') ? (string) $quantity->get('material_type')->entity?->label() : '';
         $label = "$feed, $unit";
@@ -229,6 +250,9 @@ class RoundSummary {
    * Say in a few words what a log is about.
    */
   protected function what(LogInterface $log): string {
+    if (RoundNames::isStock($log)) {
+      return implode(', ', array_map(fn (string $part) => $part . (RoundNames::isUsed($log) ? ' used' : ' left'), RoundNames::stockParts($log)));
+    }
     $amounts = [];
     foreach ($log->get('quantity')->referencedEntities() as $quantity) {
       $label = (string) $quantity->get('label')->value;

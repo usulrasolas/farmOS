@@ -14,8 +14,8 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\Holds;
-use Drupal\farm_waterfowl\Purchases;
 use Drupal\farm_waterfowl\Money;
+use Drupal\farm_waterfowl\Purchases;
 use Drupal\farm_waterfowl\ReportMath;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -396,7 +396,7 @@ class ReportController extends ControllerBase {
       'how' => $this->how([
         $this->t('Cost a lb = all that was paid for a feed ÷ all the lb of it that were bought.'),
         $this->t('It counts on the day it was bought, and not when it was fed or used.'),
-        $this->t('This isn’t an inventory. The lb bought here and the lb fed under Feed are never compared.'),
+        $this->t('How long the rest lasts is on the daily round, and it is only rough.'),
       ]),
     ]);
   }

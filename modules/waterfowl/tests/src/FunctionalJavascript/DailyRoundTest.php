@@ -8,6 +8,7 @@ use Behat\Mink\Element\NodeElement;
 use Drupal\FunctionalJavascriptTests\DrupalSelenium2Driver;
 use Drupal\Tests\farm_test\FunctionalJavascript\FarmWebDriverTestBase;
 use Drupal\asset\Entity\Asset;
+use Drupal\log\Entity\Log;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -397,6 +398,30 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->assertTrue($this->getSession()->wait(10000, "$line === ''"));
     $logs = \Drupal::entityTypeManager()->getStorage('log')->loadMultiple();
     $this->assertSame('abandoned', reset($logs)->get('status')->value);
+  }
+
+  /**
+   * A sick bird is answered with one tap, and then leaves the page.
+   */
+  public function testSickBird(): void {
+    $page = $this->getSession()->getPage();
+    $flock = (int) filter_var($this->eggs, FILTER_SANITIZE_NUMBER_INT);
+    $log = Log::create([
+      'type' => 'observation',
+      'name' => 'Sick or hurt: Farm ducks',
+      'status' => 'pending',
+      'asset' => [$flock],
+      'quick' => ['daily_round'],
+      'timestamp' => \Drupal::time()->getCurrentTime() - 86400,
+    ]);
+    $log->save();
+    $this->drupalGet('quick/daily_round');
+    $page->find('css', '.daily-round__care input[value="better"]')->click();
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Saved');
+    $this->assertNull($page->find('css', '.daily-round__care'));
+    \Drupal::entityTypeManager()->getStorage('log')->resetCache();
+    $this->assertSame('done', Log::load($log->id())->get('status')->value);
   }
 
 }

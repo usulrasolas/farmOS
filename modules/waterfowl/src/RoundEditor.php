@@ -69,7 +69,7 @@ class RoundEditor extends RecorderBase {
    *   birds. It can be removed and entered again.
    */
   public static function amounts(LogInterface $log): array {
-    $labels = [...array_values(RoundRecorder::GRADES), RoundRecorder::COUNT, RoundRecorder::FEED];
+    $labels = [...array_values(RoundRecorder::GRADES), RoundRecorder::COUNT, RoundRecorder::FEED, ...array_values(Stock::ON_HAND), ...array_values(Stock::USED), Stock::FEED];
     return array_values(array_filter(
       $log->get('quantity')->referencedEntities(),
       fn ($quantity) => in_array($quantity->get('label')->value, $labels, TRUE),
@@ -120,7 +120,7 @@ class RoundEditor extends RecorderBase {
       if ($value === '') {
         $this->refuse($this->t('Enter a number, or remove the entry.'));
       }
-      if ($label === RoundRecorder::FEED) {
+      if (in_array($label, [RoundRecorder::FEED, Stock::FEED], TRUE)) {
         if (!preg_match('/^(\d{1,5}(\.\d{0,3})?|\.\d{1,3})$/D', $value)) {
           $this->refuse($this->t('Feed must be a number from 0 to @max, such as 12.5.', ['@max' => self::MAX_NUMBER]));
         }

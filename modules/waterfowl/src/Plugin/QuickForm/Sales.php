@@ -18,6 +18,7 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales as SaleReader;
+use Drupal\farm_waterfowl\Stock;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
 
 /**
@@ -55,6 +56,7 @@ class Sales extends QuickFormBase {
     protected SaleRecorder $recorder,
     protected TimeInterface $time,
     protected UuidInterface $uuid,
+    protected Stock $stock,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -86,6 +88,7 @@ class Sales extends QuickFormBase {
       '#access' => (bool) $held,
     ];
 
+    $left = $this->stock->lines();
     $form['eggs'] = [
       '#type' => 'fieldset',
       '#title' => $this->t('Eggs'),
@@ -104,6 +107,7 @@ class Sales extends QuickFormBase {
         '#attributes' => ['class' => ['sales__amounts']],
       ],
       'numbers' => $this->amountFields(['sale', 'eggs'], $this->t('How many eggs')),
+      'left' => isset($left['eggs']) ? $this->hint($this->t('@line', ['@line' => $left['eggs']])) : [],
       'laid' => [
         '#type' => 'details',
         '#title' => $this->t('Which flock, or when they were laid'),
@@ -128,6 +132,20 @@ class Sales extends QuickFormBase {
     foreach ($groups as $id => $data) {
       $young = [$id => $this->t('@young (@number left)', ['@young' => $data['young']->label(), '@number' => $data['number']])] + $young;
     }
+    $unhatched = [];
+    foreach ($this->sales->waitingList->open() as $id => $data) {
+      $expected = $this->sales->waitingList->expected($data['batch']);
+      $values = [
+        '@batch' => $data['batch']->label(),
+        '@promised' => $this->sales->waitingList->promised($data['batch']),
+        '@cautious' => $expected['cautious'] ?? 0,
+        '@left' => $data['left'],
+      ];
+      $unhatched["batch:$id"] = $expected
+        ? $this->t('@batch, not hatched (count on @cautious, @promised promised)', $values)
+        : $this->t('@batch, not hatched (@left eggs, @promised promised)', $values);
+    }
+    $young = array_slice($young, 0, count($groups), TRUE) + $unhatched + $young;
     $form['young'] = [
       '#type' => 'details',
       '#title' => $this->t('Ducklings and goslings'),
@@ -136,6 +154,7 @@ class Sales extends QuickFormBase {
         ':url' => Url::fromUserInput('/quick/incubation')->toString(),
       ])),
       'who' => $this->selectField($this->t('Which ones'), ['sale', 'young', 'who'], $young),
+      'unhatched' => $unhatched ? $this->hint($this->t('Young that haven’t hatched are saved as a promise for the day they are due, or for the day you enter below.')) : [],
       'numbers' => $this->amountFields(['sale', 'young'], $this->t('How many')),
     ];
     $colors = $this->register->colorOptions();

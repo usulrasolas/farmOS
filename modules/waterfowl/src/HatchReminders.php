@@ -11,9 +11,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 
 /**
- * Reminds of lockdown and the hatch, for each batch in the incubator.
+ * Reminds of candling, lockdown and the hatch, for each batch in the incubator.
  *
- * Both show from the day before they start. They end when the pending log is
+ * Candling shows from the day it is due, and the other two from the day before
+ * they start. They end when the pending log is
  * done, and not when its day has passed. Nothing is stored for them, so batches
  * that were set earlier have them too. Each batch has one line at most.
  */
@@ -41,16 +42,20 @@ class HatchReminders {
     $starts = [];
     foreach ($this->eggBatches->open() as $data) {
       // Lockdown comes first, until it is time to be ready for the hatch.
-      $steps = array_intersect(['lockdown', 'hatch'], array_keys($data['due']));
+      $steps = array_intersect(['candle', 'lockdown', 'hatch'], array_keys($data['due']));
       $start = array_map(fn (string $step) => $step === 'hatch' && $data['watch_from'] !== NULL
         ? $data['watch_from']
         : (int) $data['due'][$step]->get('timestamp')->value, array_combine($steps, $steps));
       $step = isset($start['hatch']) && (!isset($start['lockdown']) || EggBatches::days($now, $start['hatch']) <= 0) ? 'hatch' : 'lockdown';
+      // Candling is named only while there is nothing more urgent.
+      if (isset($start['candle']) && (!isset($start[$step]) || EggBatches::days($now, $start[$step]) > 1)) {
+        $step = 'candle';
+      }
       if (isset($start[$step]) && $line = $this->line($step, $data, $now)) {
         if ($step === 'hatch' && isset($start['lockdown'])) {
           $line = $this->t('Not moved to the hatcher yet. @line', ['@line' => $line]);
         }
-        $links[] = ['#type' => 'link', '#title' => $line, '#url' => $url];
+        $links[] = ['#type' => 'link', '#title' => $line, '#url' => (clone $url)->setOption('fragment', "batch-{$data['batch']->id()}")];
         $starts[] = date('Y-m-d', $start[$step]);
       }
     }
@@ -66,6 +71,13 @@ class HatchReminders {
     $due = (int) $data['due'][$step]->get('timestamp')->value;
     $days = EggBatches::days($now, $due);
     $args = ['@batch' => $data['batch']->label(), '@date' => date('D, M j', $due)];
+    if ($step === 'candle') {
+      return match (TRUE) {
+        $days > 0 => NULL,
+        $days === 0 => $this->t('Candle today: @batch', $args),
+        default => $this->t('Candling was due @date: @batch', $args),
+      };
+    }
     if ($step === 'lockdown') {
       return match (TRUE) {
         $days > 1 => NULL,

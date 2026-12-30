@@ -21,7 +21,9 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
+use Drupal\farm_waterfowl\Stock;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
+use Drupal\farm_waterfowl\WaitingList;
 use Drupal\log\Entity\LogInterface;
 
 /**
@@ -60,6 +62,8 @@ class Incubation extends QuickFormBase {
     protected ConfigFactoryInterface $configFactory,
     protected TimeInterface $time,
     protected UuidInterface $uuid,
+    protected WaitingList $waitingList,
+    protected Stock $stock,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -142,6 +146,7 @@ class Incubation extends QuickFormBase {
 
     $card = [
       '#type' => 'fieldset',
+      '#id' => "batch-{$batch->id()}",
       '#title' => $this->name($batch->label()),
       '#attributes' => ['class' => ['daily-round__flock']],
       'facts' => [
@@ -175,6 +180,22 @@ class Incubation extends QuickFormBase {
         'stopped' => $this->numberField($this->t('Stopped growing'), [...$parents, 'stopped']),
       ],
     ];
+
+    $expected = $this->waitingList->expected($batch);
+    $promised = $this->waitingList->promised($batch);
+    if ($expected || $promised) {
+      $values = ['@expected' => $expected['expected'] ?? 0, '@cautious' => $expected['cautious'] ?? 0, '@promised' => $promised];
+      $card['waiting'] = [
+        '#plain_text' => implode(' ', array_filter([
+          $expected ? $this->t('Expected to hatch: about @expected. Count on @cautious.', $values) : NULL,
+          $promised ? $this->t('Promised: @promised.', $values) : NULL,
+        ])),
+        '#prefix' => $promised > ($expected['cautious'] ?? $data['left'] + $data['hatched']) ? '<div class="daily-round__due">' : '<div class="daily-round__place">',
+        '#suffix' => '</div>',
+        '#weight' => -1,
+      ];
+      $card['facts']['#weight'] = $card['due']['#weight'] = $card['later']['#weight'] = -2;
+    }
 
     // Show a step once it is near, to keep the card short.
     $lockdown = $data['due']['lockdown'] ?? NULL;
@@ -263,6 +284,8 @@ class Incubation extends QuickFormBase {
     $card['flock'] = $this->selectField($this->t('Laid by'), ['set', 'flock'], $flocks);
     $card['breed'] = $this->selectField($this->t('Breed'), ['set', 'breed'], array_combine($breeds, $breeds));
     $card['eggs'] = $this->numberField($this->t('Eggs'), ['set', 'eggs']);
+    $left = $this->stock->eggs()['hatching'] ?? NULL;
+    $card['left'] = $left === NULL ? [] : $this->hint($this->formatPlural($left, '1 hatching egg on hand', '@count hatching eggs on hand'));
     if ($incubators = $this->incubators()) {
       $card['incubator'] = $this->selectField($this->t('Incubator'), ['set', 'incubator'], $incubators);
     }

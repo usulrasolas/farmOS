@@ -21,6 +21,9 @@ services:
   Drupal\farm_waterfowl\Purchases: ~
   Drupal\farm_waterfowl\PurchaseRecorder: ~
   Drupal\farm_waterfowl\FlockReports: ~
+  Drupal\farm_waterfowl\Reminders: ~
+  Drupal\farm_waterfowl\Stock: ~
+  Drupal\farm_waterfowl\WaitingList: ~
   Drupal\farm_waterfowl\EventSubscriber\MoneyQuerySubscriber:
     tags:
       - { name: event_subscriber }

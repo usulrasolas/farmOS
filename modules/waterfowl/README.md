@@ -114,6 +114,45 @@ don't reduce a feed inventory.
 If the feeds or the feeding groups change, a phone that still has the old page open can't
 save its feed amount under the new settings. The user is asked to enter it again.
 
+### To look after
+
+Medicines that go on, and sick birds that a round reported, have a card on top:
+
+- A medicine shows from the day after its first dose through its last dose. **Given
+  now** saves a log that it was given. It never changes how long anything is on hold.
+- A sick bird shows until it is **Better** or **Died**. **Treated** adds that to the
+  report and keeps it open. A bird that died comes off record, as for any other death.
+
+### Fewer eggs than usual
+
+This compares the last 3 entries of a flock with the entries of the 14 days before
+them. With m the average and s the standard deviation of those n entries, it reminds
+if the average of the last 3 is
+
+- below m − 2 × s × √(1/3 + 1/n), and
+- at least 1 egg a day below m.
+
+If nothing changed, chance alone gets there about once in 40 times. It needs 7
+entries before, and the last 3 within 5 days. Today doesn't count, as it isn't over.
+
+If a flock had eggs on 4 of the last 7 days and has no entry, the round asks about
+yesterday until noon, and the dashboard about today after noon. If you don't know a
+number any more, leave it blank. It then stays a gap and not a zero.
+
+### What is left
+
+Eggs start at a count, under **Count is really…** With C counted, and since then G
+gathered, S sold, I set and U used, there are C + G − S − I − U. Cracked eggs are left
+out. Count again when it is off.
+
+Feed starts at the first purchase of it, or at a count. With S lb fed on the R days
+that have an entry, out of E days since then, S × E ÷ R was fed. So a day that nobody
+entered is taken to be like the others. What is left, divided by S ÷ R, is how many
+days it lasts. At 5 days or less there is a reminder. It is as rough as the scale.
+
+Those who may not see sales and purchases get the same number of eggs. For feed they
+see the days, and not the pounds.
+
 ## Incubation
 
 Open **Quick forms > Incubation** (`/quick/incubation`). There is a card for each
@@ -155,11 +194,12 @@ then on. These are starting values, to replace with your own results:
 Neither source has a separate figure for call ducks or for Dewlap Toulouse. The
 **Days** column of the hatch results shows how long each batch really took.
 
-### Reminders of lockdown and the hatch
+### Reminders of candling, lockdown and the hatch
 
-They show on top of the daily round and on the dashboard. With L the date of the
-move to the hatcher, H the hatch date and E the days in the **Early** column:
+They show on top of the daily round and on the dashboard. With C the date of the
+candling, L the date of the move to the hatcher, H the hatch date and E the days in the **Early** column:
 
+- Candling shows from C until it is recorded, or until lockdown is a day away.
 - Lockdown shows from L − 1 until the move is recorded.
 - If E = 0, the hatch shows from H − 1 as one fixed day.
 - If E > 0, the hatch shows from H − E − 1 as a date to start watching from, which is
@@ -183,6 +223,27 @@ applies to eggs that are already set.
 | Geese | 2 | 28 | [Michigan State University](https://www.canr.msu.edu/uploads/234/43487/livestock/raising_waterfowl.pdf): 28 to 30 days for most geese |
 | Call ducks | 2 | 26 | [British Call Duck Club](http://www.britishcallduckclub.org.uk/Breedingcallducks.html): mark day 26 and day 28 |
 | Other ducks | 0 | One fixed day, 28 | The sources above |
+
+### Promising young before they hatch
+
+On **Sales**, young can be promised from a batch that is still in the incubator. It
+is always saved as a promise, for the hatch date if no other day is entered. Once
+the hatch is entered, **Handed over** takes them off the young that hatched.
+
+The batch's card says how many to expect. With n eggs left, and D of N eggs hatched
+in finished batches of the same breed, or in all if the breed had fewer than 30:
+
+- p = (D + 1) ÷ (N + 2)
+- Expected = n × p
+- Count on = n × p − 2 × √(n × p × (1 − p) × (1 + n ÷ N))
+
+If the batch was candled, N leaves out the clear eggs. For example, 79 of 98 give
+p = 0.8. Of 20 eggs, 16 are expected, and 16 − 2 × 1.96 = 12 can be counted on. This
+example is one of the tests. The formula takes each egg as independent of the
+others. A power cut hits all of them at once, so it isn't a guarantee.
+
+More can be promised than can be counted on. The promises that are due last then
+say so.
 
 ### Hatch rates
 

@@ -11,7 +11,7 @@ use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
-use Drupal\farm_waterfowl\HatchReminders;
+use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -33,7 +33,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
     $plugin_id,
     $plugin_definition,
     protected RouteProviderInterface $routeProvider,
-    protected HatchReminders $hatchReminders,
+    protected Reminders $reminders,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -42,7 +42,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(HatchReminders::class));
+    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(Reminders::class));
   }
 
   /**
@@ -67,7 +67,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       '#attributes' => ['class' => ['waterfowl-links']],
       '#attached' => ['library' => ['farm_waterfowl/links']],
     ];
-    $build += $this->reminderLists($this->hatchReminders->build(), 'waterfowl-links__reminders');
+    $build += $this->reminderLists($this->reminders->build(FALSE), 'waterfowl-links__reminders');
     // The reminders change with the day, also when nothing is saved.
     $cache = (new CacheableMetadata())->setCacheMaxAge(0);
     // A quick form that was turned off has no route.

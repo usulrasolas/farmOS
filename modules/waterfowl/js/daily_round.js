@@ -57,7 +57,7 @@
     const noticeKey = `${store}.notice`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => /^(day|feed|flocks|batches|set|brood|change|fate|young|add|unbanded|checks|give|treated|sale|buyer|hold|promised|bought|trip|move)\[/.test(input.name));
+    const inputs = Array.from(form.elements).filter((input) => /^(day|doses|open|stock|feed|flocks|batches|set|brood|change|fate|young|add|unbanded|checks|give|treated|sale|buyer|hold|promised|bought|trip|move)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;
@@ -300,6 +300,14 @@
         logs: answer.logs,
         state: 'saved',
       };
+      // What was answered is done, so it goes away.
+      Object.keys(item.fields).filter((name) => /^(doses|open)\[/.test(name)).forEach((name) => {
+        const card = form.querySelector('.daily-round__care');
+        form.querySelector(`[name="${name}"]`)?.closest('[data-care]')?.remove();
+        if (card && !card.querySelector('[data-care]')) {
+          card.remove();
+        }
+      });
       if (linesDay) {
         // Another day was picked in the meantime, so keep these for later.
         todayNodes = null;

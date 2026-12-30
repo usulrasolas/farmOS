@@ -12,6 +12,7 @@ use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_location\AssetLocationInterface;
 use Drupal\fraction\Fraction;
 use Drupal\log\Entity\LogInterface;
+use Drupal\quantity\Entity\QuantityInterface;
 
 /**
  * Saves daily rounds as logs.
@@ -22,6 +23,17 @@ use Drupal\log\Entity\LogInterface;
  *   'id' => 'a UUID that is new for each round',
  *   'timestamp' => 1767052800,
  *   'day' => ['date' => '2025-12-29, if it is about an earlier day'],
+ *   'doses' => [(log ID of a medicine) => '1, if it was given again'],
+ *   'open' => [
+ *     (log ID of a report about sick birds) => ['status' => 'better, treated or died'],
+ *   ],
+ *   'stock' => [
+ *     'table' => 'how many table eggs there really are',
+ *     'hatching' => 'and how many hatching eggs',
+ *     'used_table' => 'how many were used, broken or given away',
+ *     'used_hatching' => '2',
+ *     'feed' => [(key from Stock::feedKey()) => 'how many lb there really are'],
+ *   ],
  *   'feed' => [
  *     (key from FeedGroups) => [
  *       ['amount' => '40.5', 'type' => 'Waterfowl'],
@@ -86,6 +98,7 @@ class RoundRecorder extends RecorderBase {
     protected AssetLocationInterface $assetLocation,
     protected FeedGroups $feedGroups,
     protected BirdRecorder $birdRecorder,
+    protected Reminders $reminders,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -113,13 +126,18 @@ class RoundRecorder extends RecorderBase {
    */
   public function record(array $round): array {
     $id = $this->checkId($round);
-    ['feed' => $feed, 'flocks' => $entries] = $this->validate($round);
+    ['feed' => $feed, 'flocks' => $entries, 'doses' => $doses, 'open' => $open, 'stock' => $stock] = $this->validate($round);
     $timestamp = $this->day($round);
-    return $this->saveOnce($id, function () use ($feed, $entries, $timestamp) {
-      $logs = array_map(fn (array $entry) => $this->createFeedLog($entry, $timestamp), $feed);
+    return $this->saveOnce($id, function () use ($feed, $entries, $doses, $open, $stock, $timestamp) {
+      $logs = [
+        ...array_map(fn (array $dose) => $this->createDoseLog($dose, $timestamp), array_values($doses)),
+        ...array_map(fn (array $report) => $this->answerReport($report, $timestamp), array_values($open)),
+      ];
+      array_push($logs, ...array_map(fn (array $entry) => $this->createFeedLog($entry, $timestamp), $feed));
       foreach ($entries as $entry) {
         array_push($logs, ...$this->createLogs($entry, $timestamp));
       }
+      array_push($logs, ...$this->createStockLogs($stock, $timestamp));
       if ($feed) {
         $this->feedGroups->remember(array_map(fn (array $entry) => array_column($entry['rows'], 'type', 'row'), array_column($feed, NULL, 'key')));
       }
@@ -131,11 +149,13 @@ class RoundRecorder extends RecorderBase {
    * Check a round and drop everything that was left blank.
    *
    * @param array $round
-   *   The round, as described on this class. Only feed and flocks are checked.
+   *   The round, as described on this class. The ID isn't checked.
    *
    * @return array
-   *   An array with two lists. The arrays in "feed" have the keys key, group
+   *   An array with five lists. The arrays in "feed" have the keys key, group
    *   and rows. Those in "flocks" have the keys flock, eggs, count and problem.
+   *   Those in "doses" and "open" are from Reminders, the last with a status.
+   *   "stock" has the lists left, used and feed, with amounts by kind or feed.
    *
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    */
@@ -171,10 +191,33 @@ class RoundRecorder extends RecorderBase {
         ];
       }
     }
-    if (!$entries && !$feed) {
+    $filled = fn (mixed $values): array => array_filter(is_array($values) ? $values : [], $this->isFilled(...));
+    $doses = [];
+    foreach ($filled($round['doses'] ?? NULL) as $id => $given) {
+      $doses[] = $this->reminders->doses()[$id]
+        ?? $this->refuse($this->t('That medicine doesn’t go on today. Look at the Medicine form.'));
+    }
+    $open = [];
+    foreach (array_filter(array_map($filled, $filled($round['open'] ?? NULL))) as $id => $values) {
+      $report = $this->reminders->sick()[$id] ?? NULL;
+      if (!$report || !$report['log']->access('update', $this->currentUser)) {
+        $this->refuse($this->t('A report about sick birds was closed by somebody else, or you may not change it. Reload the page.'));
+      }
+      if (!in_array($values['status'] ?? NULL, ['better', 'treated', 'died'], TRUE)) {
+        $this->refuse($this->t('How the birds in @flock are could not be read.', ['@flock' => $report['flock']->label()]));
+      }
+      if ($values['status'] === 'died') {
+        // From here on it is a death like any other.
+        $problem = ['kind' => 'died', 'cause' => '', 'keep' => ''] + array_intersect_key($report, ['number' => 0, 'band' => 0, 'note' => 0]);
+        $entries[] = ['flock' => $report['flock'], 'eggs' => [], 'count' => NULL, 'problem' => $this->death($problem, $report['flock'], $entered, $now)];
+      }
+      $open[] = ['status' => $values['status']] + $report;
+    }
+    $stock = $this->stock($filled($round['stock'] ?? NULL));
+    if (!$entries && !$feed && !$doses && !$open && !array_filter($stock)) {
       $this->refuse($this->t('Nothing was entered.'));
     }
-    return ['feed' => $feed, 'flocks' => $entries];
+    return ['feed' => $feed, 'flocks' => $entries, 'doses' => $doses, 'open' => $open, 'stock' => $stock];
   }
 
   /**
@@ -217,7 +260,7 @@ class RoundRecorder extends RecorderBase {
             '@feed' => implode(' ', array_filter([$amount, $type], fn (mixed $value) => is_scalar($value) && $value !== '')),
           ]));
         }
-        if (!is_string($amount) || !preg_match('/^(\d{1,5}(\.\d{0,3})?|\.\d{1,3})$/D', $amount)) {
+        if (!$this->isWeight($amount)) {
           $this->refuse($this->t('Feed for @group must be a number from 0 to @max, such as 12.5.', [
             '@group' => $groups[$key]['name'],
             '@max' => self::MAX_NUMBER,
@@ -231,11 +274,91 @@ class RoundRecorder extends RecorderBase {
           'row' => $row,
           'type' => $type,
           // Tidy up amounts such as 007, 12. and .50.
-          'amount' => rtrim(rtrim(sprintf('%.3F', (float) $amount), '0'), '.'),
+          'amount' => $this->weight($amount),
         ];
       }
     }
     return array_values($entries);
+  }
+
+  /**
+   * Check if an amount of feed can be read.
+   */
+  protected function isWeight(mixed $amount): bool {
+    return is_string($amount) && preg_match('/^(\d{1,5}(\.\d{0,3})?|\.\d{1,3})$/D', $amount);
+  }
+
+  /**
+   * Tidy up an amount such as 007, 12. or .50.
+   */
+  protected function weight(string $amount): string {
+    return rtrim(rtrim(sprintf('%.3F', (float) $amount), '0'), '.');
+  }
+
+  /**
+   * Read what is left or was used.
+   */
+  protected function stock(array $values): array {
+    $stock = ['left' => [], 'used' => [], 'feed' => []];
+    foreach (Stock::ON_HAND as $kind => $label) {
+      $stock['left'][$kind] = $this->number($values[$kind] ?? NULL, (string) $this->t('what is left'), $label);
+      $stock['used'][$kind] = $this->number($values["used_$kind"] ?? NULL, (string) $this->t('what was used'), Stock::USED[$kind]) ?: NULL;
+    }
+    $feeds = [];
+    foreach ($this->feedGroups->feeds() as $feed) {
+      $feeds[Stock::feedKey($feed)] = $feed;
+    }
+    foreach (array_filter(is_array($values['feed'] ?? NULL) ? $values['feed'] : [], $this->isFilled(...)) as $key => $amount) {
+      $amount = is_string($amount) ? trim($amount) : $amount;
+      if (!isset($feeds[$key])) {
+        $this->refuse($this->t('The feed settings changed after this was entered. Reload the page and enter the feed that is left again.'));
+      }
+      if (!$this->isWeight($amount)) {
+        $this->refuse($this->t('What is left of @feed must be a number from 0 to @max, such as 12.5.', ['@feed' => $feeds[$key], '@max' => self::MAX_NUMBER]));
+      }
+      $stock['feed'][$feeds[$key]] = $this->weight($amount);
+    }
+    return array_map(fn (array $part) => array_filter($part, fn (int|string|null $amount) => $amount !== NULL), $stock);
+  }
+
+  /**
+   * Create the logs with what is left and what was used.
+   */
+  protected function createStockLogs(array $stock, int $timestamp): array {
+    $logs = [];
+    foreach (['used' => Stock::USED, 'left' => Stock::ON_HAND] as $part => $labels) {
+      $quantities = $parts = [];
+      foreach ($stock[$part] as $kind => $number) {
+        $quantities[] = $this->countQuantity($labels[$kind], $number, 'eggs');
+        $parts[] = "$number " . RoundNames::stockEggs($labels[$kind], $number);
+      }
+      foreach ($part === 'left' ? $stock['feed'] : [] as $feed => $amount) {
+        $quantities[] = $this->feedQuantity(Stock::FEED, $amount, Purchases::UNIT, (string) $feed);
+        $parts[] = "$amount " . Purchases::UNIT . " $feed";
+      }
+      if ($quantities) {
+        $logs[] = $this->saveLog('observation', RoundNames::stock($part === 'used', $parts), [], $timestamp, $quantities);
+      }
+    }
+    return $logs;
+  }
+
+  /**
+   * Create an amount of some feed.
+   */
+  protected function feedQuantity(string $label, string $amount, string $unit, string $feed): QuantityInterface {
+    $fraction = Fraction::createFromDecimal($amount);
+    return $this->createQuantity([
+      'type' => 'material',
+      'measure' => FeedGroups::UNITS[$unit] ?? 'count',
+      'label' => $label,
+      'value' => [
+        'numerator' => $fraction->getNumerator(),
+        'denominator' => $fraction->getDenominator(),
+      ],
+      'units' => $unit,
+      'material_type' => [$this->createOrLoadTerm($feed, 'material_type')],
+    ]);
   }
 
   /**
@@ -304,24 +427,43 @@ class RoundRecorder extends RecorderBase {
   }
 
   /**
+   * Create the log that a dose was given.
+   *
+   * This changes no hold. The days on the Medicine form decide that.
+   */
+  protected function createDoseLog(array $dose, int $timestamp): LogInterface {
+    ['treatment' => $treatment, 'birds' => $birds] = $dose;
+    return $this->saveLog('observation', Reminders::DOSE . ": {$treatment['product']}, $birds", array_values($treatment['targets']), $timestamp, [], [
+      'notes' => ['value' => $treatment['dose'], 'format' => 'default'],
+    ]);
+  }
+
+  /**
+   * Write in a report how the birds are, and close it unless they are treated.
+   */
+  protected function answerReport(array $report, int $timestamp): LogInterface {
+    $log = $report['log'];
+    $what = ['better' => 'Better', 'treated' => 'Treated', 'died' => 'Died'][$report['status']];
+    $log->set('notes', [
+      'value' => ltrim($log->get('notes')->value . "\n\n$what " . date('M j', $timestamp) . '.'),
+      'format' => $log->get('notes')->format ?? 'default',
+    ]);
+    if ($report['status'] !== 'treated') {
+      $log->set('status', 'done');
+    }
+    $log->setNewRevision(TRUE);
+    $this->validateAndSave($log);
+    return $log;
+  }
+
+  /**
    * Create the log for one feeding group.
    */
   protected function createFeedLog(array $entry, int $timestamp): LogInterface {
     ['group' => $group, 'rows' => $rows] = $entry;
     $quantities = [];
     foreach ($rows as ['type' => $type, 'amount' => $amount]) {
-      $fraction = Fraction::createFromDecimal($amount);
-      $quantities[] = $this->createQuantity([
-        'type' => 'material',
-        'measure' => FeedGroups::UNITS[$group['unit']] ?? 'count',
-        'label' => self::FEED,
-        'value' => [
-          'numerator' => $fraction->getNumerator(),
-          'denominator' => $fraction->getDenominator(),
-        ],
-        'units' => $group['unit'],
-        'material_type' => [$this->createOrLoadTerm($type, 'material_type')],
-      ]);
+      $quantities[] = $this->feedQuantity(self::FEED, $amount, $group['unit'], $type);
     }
     $feeds = array_map(fn (array $row) => "{$row['amount']} {$group['unit']} {$row['type']}", $rows);
     return $this->saveLog('input', RoundNames::feed($group['name'], $feeds), $group['flocks'], $timestamp, $quantities);
@@ -360,7 +502,7 @@ class RoundRecorder extends RecorderBase {
     }
     // A problem is left pending, so that it stays on the list of open tasks.
     if ($problem && ($problem['open'] ?? TRUE)) {
-      $title = ['died' => self::DIED, 'sick' => 'Sick or hurt', 'other' => 'Other problem'][$problem['kind']];
+      $title = ['died' => self::DIED, 'sick' => Reminders::SICK, 'other' => 'Other problem'][$problem['kind']];
       $label = ['died' => 'Birds died', 'sick' => 'Birds sick or hurt', 'other' => 'Birds affected'][$problem['kind']];
       $has_band = $problem['band'] !== '';
       $logs[] = $this->saveLog(

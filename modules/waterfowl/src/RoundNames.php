@@ -50,6 +50,53 @@ class RoundNames {
   }
 
   /**
+   * Name a count of what is left, or eggs that were used.
+   */
+  public static function stock(bool $used, array $parts): string {
+    return ($used ? 'Used: ' : 'Left: ') . implode(', ', $parts);
+  }
+
+  /**
+   * Check if a log says what is left or was used.
+   */
+  public static function isStock(LogInterface $log): bool {
+    return (bool) array_intersect(self::labels($log), [...Stock::ON_HAND, ...Stock::USED, Stock::FEED]);
+  }
+
+  /**
+   * Check if a log says which eggs were used.
+   */
+  public static function isUsed(LogInterface $log): bool {
+    return (bool) array_intersect(self::labels($log), Stock::USED);
+  }
+
+  /**
+   * Write the amounts of a log that says what is left or was used.
+   */
+  public static function stockParts(LogInterface $log): array {
+    return array_map(function ($quantity) {
+      $value = (float) $quantity->get('value')->decimal;
+      return $quantity->get('label')->value === Stock::FEED
+        ? "$value {$quantity->get('units')->entity?->label()} {$quantity->get('material_type')->entity?->label()}"
+        : "$value " . self::stockEggs((string) $quantity->get('label')->value, (int) $value);
+    }, $log->get('quantity')->referencedEntities());
+  }
+
+  /**
+   * Name the eggs of one of those labels, such as "table eggs".
+   */
+  public static function stockEggs(string $label, int $number): string {
+    return mb_strtolower(explode(' ', $label)[0]) . ($number === 1 ? ' egg' : ' eggs');
+  }
+
+  /**
+   * Get the labels of the amounts of a log.
+   */
+  protected static function labels(LogInterface $log): array {
+    return array_map(fn ($quantity) => (string) $quantity->get('label')->value, $log->get('quantity')->referencedEntities());
+  }
+
+  /**
    * Get the name that goes with the numbers a log has now.
    *
    * @return string|null
@@ -80,6 +127,7 @@ class RoundNames {
       $eggs && ($flock = $start('eggs')) !== NULL => self::eggs($flock, $eggs),
       count($counts) === 1 && ($flock = $start('count')) !== NULL => self::count($flock, $counts[0]),
       $feeds && ($group = $start('feed')) !== NULL => self::feed($group, $feeds),
+      preg_match('/^(Left|Used): /', $name) && self::isStock($log) => self::stock(self::isUsed($log), self::stockParts($log)),
       default => NULL,
     };
   }
