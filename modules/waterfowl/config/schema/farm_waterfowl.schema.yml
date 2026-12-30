@@ -21,3 +21,28 @@ farm_waterfowl.settings:
           unit:
             type: string
             label: 'Unit'
+    breeds:
+      type: sequence
+      label: 'Breeds'
+      sequence:
+        type: mapping
+        label: 'Breed'
+        mapping:
+          name:
+            type: string
+            label: 'Name'
+          candle:
+            type: integer
+            label: 'Day to candle'
+          lockdown:
+            type: integer
+            label: 'Day to move to the hatcher'
+          hatch:
+            type: integer
+            label: 'Day to hatch'
+    incubators:
+      type: sequence
+      label: 'IDs of the locations that are incubators'
+      sequence:
+        type: integer
+        label: 'Asset ID'

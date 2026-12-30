@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\log\Entity\LogInterface;
@@ -12,22 +13,37 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * Receives rounds that a phone kept until it could reach the server.
+ * Receives entries that a phone kept until it could reach the server.
  */
 class RoundController extends ControllerBase {
 
   public function __construct(
     protected RoundRecorder $recorder,
+    protected IncubationRecorder $incubationRecorder,
   ) {}
 
   /**
-   * Save the round in the request body.
-   *
-   * The phone deletes its copy only when "saved" is the ID it sent. After a 400
-   * or 422 the user has to change the round. After any other answer the phone
-   * keeps the round and tries again.
+   * Save the daily round in the request body.
    */
   public function save(Request $request): JsonResponse {
+    return $this->receive($request, $this->recorder->record(...));
+  }
+
+  /**
+   * Save the incubation entry in the request body.
+   */
+  public function saveIncubation(Request $request): JsonResponse {
+    return $this->receive($request, $this->incubationRecorder->record(...));
+  }
+
+  /**
+   * Save the request body.
+   *
+   * The phone deletes its copy only when "saved" is the ID it sent. After a 400
+   * or 422 the user has to change the entry. After any other answer the phone
+   * keeps the entry and tries again.
+   */
+  protected function receive(Request $request, callable $record): JsonResponse {
     $round = json_decode($request->getContent(), TRUE);
     if (!is_array($round)) {
       return new JsonResponse(['message' => $this->t('The round could not be read.')], 400);
@@ -39,7 +55,7 @@ class RoundController extends ControllerBase {
     }
 
     try {
-      $logs = $this->recorder->record($round);
+      $logs = $record($round);
     }
     catch (InvalidRoundException $e) {
       return new JsonResponse(['message' => $e->getMessage()], 422);

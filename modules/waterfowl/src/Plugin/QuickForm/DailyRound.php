@@ -18,6 +18,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
 
 /**
  * Daily round quick form.
@@ -37,6 +38,8 @@ use Drupal\farm_waterfowl\RoundRecorder;
   ],
 )]
 class DailyRound extends QuickFormBase {
+
+  use NumberFieldTrait;
 
   public function __construct(
     array $configuration,
@@ -197,23 +200,6 @@ class DailyRound extends QuickFormBase {
       $fields[$grade] = $this->numberField($title, ['flocks', $flock->id(), $grade]);
     }
     return $fields;
-  }
-
-  /**
-   * Build a box for a number.
-   *
-   * This is a text box with a number keypad. In a number box, browsers report
-   * a mistyped value as blank, and it would be lost without a word.
-   */
-  protected function numberField(string|TranslatableMarkup $title, array $parents): array {
-    return [
-      '#type' => 'textfield',
-      '#title' => $title,
-      '#size' => 6,
-      '#maxlength' => 12,
-      '#attributes' => ['inputmode' => 'numeric', 'autocomplete' => 'off'],
-      '#parents' => $parents,
-    ];
   }
 
   /**

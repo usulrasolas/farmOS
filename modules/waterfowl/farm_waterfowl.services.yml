@@ -4,3 +4,6 @@ services:
   Drupal\farm_waterfowl\RoundRecorder: ~
   Drupal\farm_waterfowl\FlockList: ~
   Drupal\farm_waterfowl\FeedGroups: ~
+  Drupal\farm_waterfowl\Breeds: ~
+  Drupal\farm_waterfowl\EggBatches: ~
+  Drupal\farm_waterfowl\IncubationRecorder: ~

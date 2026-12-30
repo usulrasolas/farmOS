@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Utility\Html;
+use Drupal\Component\Uuid\Uuid;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\IntegrityConstraintViolationException;
+use Drupal\Core\Entity\EntityMalformedException;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\farm_quick\Traits\QuickQuantityTrait;
+use Drupal\log\Entity\Log;
+use Drupal\log\Entity\LogInterface;
+use Drupal\quantity\Entity\QuantityInterface;
+
+/**
+ * Saves what a phone sends, completely or not at all, and at most once.
+ */
+abstract class RecorderBase {
+
+  use QuickQuantityTrait;
+  use StringTranslationTrait;
+
+  /**
+   * Largest number accepted, to catch slips such as a repeated digit.
+   */
+  public const int MAX_NUMBER = 99999;
+
+  public function __construct(
+    protected Connection $database,
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected AccountInterface $currentUser,
+    protected TimeInterface $time,
+  ) {}
+
+  /**
+   * The quick form ID recorded on each log.
+   */
+  abstract public function getQuickId(): string;
+
+  /**
+   * Save something in one transaction, unless its ID was saved before.
+   *
+   * The transaction's first step claims the ID in a table where IDs are unique.
+   *
+   * @param string $id
+   *   A UUID from checkId().
+   * @param callable $save
+   *   Saves everything and returns the new logs.
+   *
+   * @return \Drupal\log\Entity\LogInterface[]
+   *   The logs. Empty if the ID was already used.
+   */
+  protected function saveOnce(string $id, callable $save): array {
+    $transaction = $this->database->startTransaction();
+    try {
+      try {
+        $this->database->insert('farm_waterfowl_round')->fields([
+          'id' => strtolower($id),
+          'uid' => $this->currentUser->id(),
+          'created' => $this->time->getCurrentTime(),
+        ])->execute();
+      }
+      catch (IntegrityConstraintViolationException) {
+        $transaction->rollBack();
+        return [];
+      }
+      return $save();
+    }
+    catch (\Throwable $e) {
+      $transaction->rollBack();
+      throw $e;
+    }
+  }
+
+  /**
+   * Get the ID of what was sent.
+   */
+  protected function checkId(array $sent): string {
+    $id = $sent['id'] ?? NULL;
+    if (!is_string($id) || !Uuid::isValid($id)) {
+      $this->refuse($this->t('This round has no valid ID.'));
+    }
+    return $id;
+  }
+
+  /**
+   * Get the time at which it was entered.
+   *
+   * Phone clocks can be wrong, and farmOS ignores logs dated in the future.
+   */
+  protected function checkTime(array $sent): int {
+    $now = $this->time->getCurrentTime();
+    return is_int($sent['timestamp'] ?? NULL) && $sent['timestamp'] > 0 ? min($sent['timestamp'], $now) : $now;
+  }
+
+  /**
+   * Refuse it, with a message for the user.
+   */
+  protected function refuse(TranslatableMarkup $message): never {
+    throw new InvalidRoundException(Html::decodeEntities((string) $message));
+  }
+
+  /**
+   * Read a whole number, or NULL if it was left blank.
+   */
+  protected function number(mixed $value, string $name, string $label): ?int {
+    if (is_int($value)) {
+      $value = (string) $value;
+    }
+    $value = is_string($value) ? trim($value) : $value;
+    if ($value === NULL || $value === '') {
+      return NULL;
+    }
+    if (!is_string($value) || !ctype_digit($value) || strlen(ltrim($value, '0')) > 5) {
+      $this->refuse($this->t('@label for @name must be a whole number from 0 to @max.', [
+        '@label' => $label,
+        '@name' => $name,
+        '@max' => self::MAX_NUMBER,
+      ]));
+    }
+    return (int) $value;
+  }
+
+  /**
+   * Create a quantity that counts something.
+   */
+  protected function countQuantity(string $label, int $number, string $units, array $values = []): QuantityInterface {
+    return $this->createQuantity($values + [
+      'type' => 'standard',
+      'measure' => 'count',
+      'label' => $label,
+      // As a fraction, because createQuantity() drops a plain zero.
+      'value' => ['numerator' => $number, 'denominator' => 1],
+      'units' => $units,
+    ]);
+  }
+
+  /**
+   * Create a log.
+   *
+   * This doesn't use QuickLogTrait::createLog(), which queues one message per
+   * log. Rounds sent in the background would pile those up.
+   */
+  protected function createLog(array $values): LogInterface {
+    $log = Log::create($values + [
+      'status' => 'done',
+      'quick' => [$this->getQuickId()],
+    ]);
+    $this->validateAndSave($log);
+    return $log;
+  }
+
+  /**
+   * Save an entity if it is valid.
+   */
+  protected function validateAndSave(FieldableEntityInterface $entity): void {
+    $violations = $entity->validate();
+    if ($violations->count() > 0) {
+      throw new EntityMalformedException("The {$entity->getEntityTypeId()} '{$entity->label()}' failed validation: {$violations->get(0)->getPropertyPath()}: {$violations->get(0)->getMessage()}");
+    }
+    $entity->save();
+  }
+
+}

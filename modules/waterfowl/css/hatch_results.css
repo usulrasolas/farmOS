@@ -1,0 +1,13 @@
+/**
+ * @file
+ * Hatch results. On a phone, a wide table scrolls inside its own box.
+ */
+
+.hatch-results {
+  overflow-x: auto;
+  margin-block-end: 1.5rem;
+}
+
+.hatch-results :is(th, td) {
+  padding-inline: 0.375rem;
+}

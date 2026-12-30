@@ -28,14 +28,19 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
    * {@inheritdoc}
    */
   protected static $modules = [
+    'entity_reference_validators',
+    'farm_animal',
+    'farm_animal_type',
     'farm_flag',
     'farm_group',
     'farm_harvest',
+    'farm_id_tag',
     'farm_input',
     'farm_inventory',
     'farm_land',
     'farm_material_type',
     'farm_observation',
+    'farm_parent',
     'farm_quantity_material',
     'farm_quantity_standard',
     'farm_unit',
@@ -48,6 +53,8 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
   protected function setUp(): void {
     parent::setUp();
     $this->installConfig([
+      'farm_animal',
+      'farm_animal_type',
       'farm_flag',
       'farm_group',
       'farm_harvest',
