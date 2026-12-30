@@ -58,9 +58,10 @@ save its feed amount under the new settings. The user is asked to enter it again
 ## Incubation
 
 Open **Quick forms > Incubation** (`/quick/incubation`). There is a card for each
-batch in the incubator, with the one that is due first on top, and a card to set
-new eggs. A batch is a number of eggs of one breed, from one flock, set on one
-day. Batches set on different days can share an incubator.
+batch in the incubator, with the one that is due first on top, a card to set new
+eggs, and a card for young that hatched under a parent. A batch is a number of
+eggs of one breed, from one flock, set on one day. Batches set on different days
+can share an incubator.
 
 Every box is optional. A blank saves nothing, and a typed zero is saved as zero.
 
@@ -71,6 +72,11 @@ Every box is optional. A blank saves nothing, and a typed zero is saved as zero.
 | Moved to the hatcher | The move log, marked done |
 | Hatched | The hatch log, marked done, and one animal asset with a head count for the young, with the batch as its parent. The batch is archived |
 | Hatched, with More may still hatch | The same, but the batch stays open for another count, which adds to the same animal asset |
+| Hatched under a parent | One animal asset with a head count, with the flock or pair as its parent if known, a hatch log, and a log that puts the young outside in that flock, or in the brooder |
+
+Young that hatched under a parent have no egg batch, so they don't count in the
+hatch rates. The banding reminder comes at the usual age. Being outside from the
+start doesn't bring it forward.
 
 A step that was skipped is marked as abandoned, so it doesn't stay on the list of
 late tasks. The pending logs also show under Upcoming tasks on the dashboard. The

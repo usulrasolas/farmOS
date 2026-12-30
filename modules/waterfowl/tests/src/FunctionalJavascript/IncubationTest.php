@@ -77,6 +77,23 @@ class IncubationTest extends FarmWebDriverTestBase {
   }
 
   /**
+   * Young that hatched under a parent are saved, with the breed filled in.
+   */
+  public function testBrood(): void {
+    $this->setEggs('12');
+    $this->waitForStatus('Set 12 eggs');
+    $this->assertSession()->waitForText('12 of 12 eggs left');
+    $page = $this->getSession()->getPage();
+    $page->find('css', 'details:has([name="brood[breed]"]) > summary')->click();
+    $page->selectFieldOption('brood[flock]', 'Call ducks');
+    $this->assertSame('Call duck', $page->findField('brood[breed]')->getValue());
+    $this->assertSame('', $page->findField('set[breed]')->getValue());
+    $page->fillField('brood[hatched]', '5');
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Hatched 5 under Call ducks');
+  }
+
+  /**
    * An entry made without a connection sends itself later, once.
    */
   public function testNoConnection(): void {

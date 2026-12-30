@@ -8,6 +8,7 @@ use Drupal\Core\Form\FormState;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Form\QuickForm;
+use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\Controller\HatchController;
 use Drupal\farm_waterfowl\EggBatches;
 use Drupal\farm_waterfowl\Form\WaterfowlSettingsForm;
@@ -313,6 +314,75 @@ class IncubationTest extends WaterfowlTestBase {
   }
 
   /**
+   * Young that hatched under a parent get a head count, but no hatch rates.
+   */
+  public function testBrood(): void {
+    $batch = $this->setEggs('10', 28);
+    $this->step($batch, ['clear' => '1', 'hatched' => '6']);
+    $render = function () {
+      $build = \Drupal::classResolver(HatchController::class)->results();
+      return (string) \Drupal::service('renderer')->renderInIsolation($build);
+    };
+    $rates = $render();
+    $finished = count(\Drupal::service(EggBatches::class)->finished());
+
+    $logs = $this->record(['brood' => ['flock' => $this->flock->id(), 'breed' => 'Call duck', 'hatched' => '5', 'date' => $this->daysAgo(2)]]);
+    $young = $logs[0]->get('asset')->entity;
+    $this->assertSame("Hatched 5 under Call ducks: {$young->label()}", $logs[0]->label());
+    $this->assertSame('Call duck', $young->get('animal_type')->entity->label());
+    $this->assertEquals($this->flock->id(), $young->get('parent')->target_id);
+    $this->assertSame($rates, $render());
+    $this->assertCount($finished, \Drupal::service(EggBatches::class)->finished());
+    $this->assertCount(0, \Drupal::service(EggBatches::class)->open());
+
+    // They are outside from the start, and the reminder still comes by age.
+    $register = \Drupal::service(BirdRegister::class);
+    $data = $register->read($young, time());
+    $this->assertSame([5, 'outside', $this->flock->id()], [$data['number'], $data['stage'], $data['flock']->id()]);
+    $this->assertSame(61, EggBatches::days(time(), $data['due']));
+    $this->assertFalse(BirdRegister::isDue($data, time()));
+    $this->assertSame(['banded' => 0, 'unbanded' => 5], $register->total($this->flock, time(), time()));
+
+    // The parents can be unknown, and the young can be taken inside.
+    $entry = ['id' => self::ROUND_ID, 'brood' => ['breed' => 'Call duck', 'hatched' => '3', 'brooder' => '1']];
+    $logs = $this->record($entry);
+    $this->assertSame([], $this->record($entry));
+    $young = $logs[0]->get('asset')->entity;
+    $this->assertTrue($young->get('parent')->isEmpty());
+    $data = $register->read($young, time());
+    $this->assertSame([3, 'brooder', NULL], [$data['number'], $data['stage'], $data['flock']]);
+    $this->assertSame(63, EggBatches::days(time(), $data['due']));
+    $this->assertSame($rates, $render());
+  }
+
+  /**
+   * A brood needs a number and a breed.
+   */
+  public function testBadBrood(): void {
+    $good = ['flock' => $this->flock->id(), 'breed' => 'Call duck', 'hatched' => '5'];
+    $cases = [
+      'how many hatched' => ['hatched' => ''],
+      'how many hatched ' => ['hatched' => '0'],
+      'whole number' => ['hatched' => '2.5'],
+      'Choose the breed' => ['breed' => ''],
+      'breed settings changed' => ['breed' => 'Dodo'],
+      'no longer exists' => ['flock' => '999'],
+      'in the future' => ['date' => $this->daysAgo(-2)],
+      'more than 100 days ago' => ['date' => $this->daysAgo(101)],
+    ];
+    foreach ($cases as $message => $values) {
+      try {
+        $this->record(['brood' => $values + $good]);
+        $this->fail("Should have been refused: $message");
+      }
+      catch (InvalidRoundException $e) {
+        $this->assertStringContainsString(trim($message), $e->getMessage());
+      }
+    }
+    $this->assertSame([], $this->statuses());
+  }
+
+  /**
    * A finished batch can't be changed by an old page.
    */
   public function testFinishedBatch(): void {
@@ -363,8 +433,11 @@ class IncubationTest extends WaterfowlTestBase {
     $this->submitQuickForm([
       'round_id' => self::ROUND_ID,
       'batches' => [$old->id() => ['moved' => 1, 'hatched' => '7']],
+      'brood' => ['breed' => 'Call duck', 'hatched' => '4'],
     ]);
     $this->assertTrue((bool) Asset::load($old->id())->get('archived')->value);
+    $young = \Drupal::entityQuery('asset')->accessCheck(FALSE)->condition('type', 'animal')->execute();
+    $this->assertCount(2, $young);
   }
 
   /**
