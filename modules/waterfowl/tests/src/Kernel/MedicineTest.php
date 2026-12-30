@@ -373,6 +373,43 @@ class MedicineTest extends WaterfowlTestBase {
   }
 
   /**
+   * What decides a hold is changed on our forms, or by a manager.
+   */
+  public function testOrdinaryPages(): void {
+    // The first user in a test may do anything.
+    $this->createUser();
+    $types = ['medical', 'waterfowl_sale'];
+    $worker = $this->createUser(array_merge(...array_map(fn ($type) => ["create $type log", "view any $type log", "update any $type log", "delete own $type log"], $types)));
+    $manager = $this->createUser(array_merge(...array_map(fn ($type) => ["create $type log", "view any $type log", "update any $type log", "delete any $type log"], $types)));
+    $log = function (string $type, string $status, array $values = []): LogInterface {
+      $log = Log::create(['type' => $type, 'name' => 'Log', 'status' => $status] + $values);
+      $log->save();
+      return $log;
+    };
+    $may = fn (LogInterface $log, string $field) => array_map(fn ($user) => $log->get($field)->access('edit', $user), [$worker, $manager]);
+
+    $medicine = $log('medical', 'done', ['quick' => [Holds::FORM]]);
+    foreach (['status', 'timestamp', 'asset', 'quick', 'hold_egg_days', 'hold_cleared'] as $field) {
+      $this->assertSame([FALSE, TRUE], $may($medicine, $field), $field);
+    }
+    $this->assertSame([TRUE, TRUE], $may($medicine, 'notes'));
+    $this->assertSame([TRUE, TRUE], $may($log('medical', 'done'), 'status'));
+
+    // A sale that is done was checked. A promise wasn't, until it is handed
+    // over.
+    $this->assertSame([FALSE, TRUE], $may($log('waterfowl_sale', 'pending'), 'status'));
+    $this->assertSame([FALSE, TRUE], $may($log('waterfowl_sale', 'abandoned'), 'status'));
+    $sale = $log('waterfowl_sale', 'done');
+    $this->assertSame([TRUE, TRUE], $may($sale, 'status'));
+
+    $handler = \Drupal::entityTypeManager()->getAccessControlHandler('log');
+    $this->assertFalse($handler->createAccess('waterfowl_sale', $worker));
+    $this->assertFalse($sale->access('create', $worker));
+    $this->assertTrue($handler->createAccess('waterfowl_sale', $manager));
+    $this->assertTrue($handler->createAccess('medical', $worker));
+  }
+
+  /**
    * The form shows the holds, and so does the daily round.
    */
   public function testForms(): void {

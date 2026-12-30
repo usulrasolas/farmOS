@@ -387,9 +387,9 @@ entered with it. The log keeps every earlier version.
 Only medicine that is entered on this form makes a hold. A medical log that is added
 elsewhere in farmOS doesn't.
 
-Workers can't delete medicine that was entered on this form. They use **Entered by
-mistake** instead, which asks for a reason and stays on record. A manager can still
-delete it.
+On farmOS's own log pages, workers can't delete medicine that was entered on this form,
+or change its birds, date or status, because those decide what is on hold. They use
+this form instead, which asks for a reason. A manager can still do both.
 
 ## Sales
 
@@ -426,6 +426,10 @@ hold on any flock counts. Birds are checked on day S.
 A promise is checked twice. When it is made, only the day it is promised for counts,
 because its eggs can still be laid. When it is handed over it is checked like any
 other sale, because a treatment can have started since.
+
+Workers enter sales only on this form, because farmOS's own log pages don't check what is
+on hold. There they can't add or copy a sale, or change the status of a promise. They can
+still correct or delete a sale they entered. A manager can use both.
 
 Birds aren't set aside for a promise. So its card says when a bird is no longer on
 record, when a band is promised twice, or when fewer young are left than all promises
