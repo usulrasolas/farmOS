@@ -107,7 +107,7 @@ class FeedGroups {
   /**
    * Join names, as in "Farm ducks, Call ducks and Geese".
    */
-  protected function joinNames(array $names): string {
+  public function joinNames(array $names): string {
     $last = array_pop($names);
     return $names ? implode(', ', $names) . ' ' . $this->t('and') . ' ' . $last : $last;
   }

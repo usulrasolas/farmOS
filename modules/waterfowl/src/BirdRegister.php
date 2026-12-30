@@ -333,6 +333,24 @@ class BirdRegister {
   }
 
   /**
+   * Count all birds on record now, by the flock that they are directly in.
+   *
+   * @return int[]
+   *   Numbers of birds keyed by flock ID, where 0 is for birds in no flock.
+   */
+  public function totals(int $now): array {
+    $totals = [];
+    foreach ($this->animals(FALSE) as $animal) {
+      $birds = self::band($animal) !== NULL ? 1 : max(0, $this->headCount($animal, $now) ?? 1);
+      if ($birds) {
+        $flock = (int) $this->flock($animal, $now)?->id();
+        $totals[$flock] = ($totals[$flock] ?? 0) + $birds;
+      }
+    }
+    return $totals;
+  }
+
+  /**
    * Get the last band check of a flock, or NULL.
    */
   public function lastCheck(AssetInterface $flock, int $now): ?LogInterface {

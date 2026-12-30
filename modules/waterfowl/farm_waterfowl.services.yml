@@ -13,3 +13,4 @@ services:
   Drupal\farm_waterfowl\MedicineRecorder: ~
   Drupal\farm_waterfowl\Sales: ~
   Drupal\farm_waterfowl\SaleRecorder: ~
+  Drupal\farm_waterfowl\FlockReports: ~

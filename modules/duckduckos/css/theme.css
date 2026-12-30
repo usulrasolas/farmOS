@@ -52,6 +52,7 @@ html.gin--dark-mode body[data-gin-accent] {
 
 h1.page-title,
 .daily-round__flock > legend > .fieldset__label,
+.flock-reports__card > h2,
 .toolbar-logo::after,
 .user-login-form::before {
   font-family: var(--ddo-head);

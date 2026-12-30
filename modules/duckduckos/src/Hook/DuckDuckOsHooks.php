@@ -68,6 +68,10 @@ class DuckDuckOsHooks {
       $variables['attributes']['class'][] = 'ddo-page';
       $variables['attributes']['class'][] = 'ddo-page-' . str_replace('_', '-', substr($route, strlen('farm.quick.')));
     }
+    elseif (in_array($route, ['farm_waterfowl.reports', 'farm_waterfowl.hatches'], TRUE)) {
+      $variables['attributes']['class'][] = 'ddo-page';
+      $variables['attributes']['class'][] = 'ddo-page-reports';
+    }
   }
 
   /**
