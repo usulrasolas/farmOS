@@ -146,6 +146,23 @@ function farm_waterfowl_post_update_split_band_colors() {
 }
 
 /**
+ * Add how many days before the hatch day to start watching for each breed.
+ */
+function farm_waterfowl_post_update_watch_for_hatch() {
+  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+  $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
+  $early = array_column($defaults['breeds'], 'early', 'name');
+  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+  $breeds = $config->get('breeds') ?? [];
+  foreach ($breeds as &$breed) {
+    $days = $early[$breed['name']] ?? (preg_match('/goose|geese/i', $breed['name']) ? 2 : 0);
+    // Watching doesn't start before the eggs are in the hatcher.
+    $breed['early'] ??= max(0, min($days, $breed['hatch'] - $breed['lockdown']));
+  }
+  $config->set('breeds', $breeds)->save();
+}
+
+/**
  * Install what medicine and holds need.
  */
 function farm_waterfowl_post_update_medicine() {
@@ -176,21 +193,4 @@ function farm_waterfowl_post_update_sales() {
     $storage->create($values)->save();
     \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition('log'), ['farm_waterfowl']);
   }
-}
-
-/**
- * Add how many days before the hatch day to start watching for each breed.
- */
-function farm_waterfowl_post_update_watch_for_hatch() {
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
-  $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
-  $early = array_column($defaults['breeds'], 'early', 'name');
-  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
-  $breeds = $config->get('breeds') ?? [];
-  foreach ($breeds as &$breed) {
-    $days = $early[$breed['name']] ?? (preg_match('/goose|geese/i', $breed['name']) ? 2 : 0);
-    // Watching doesn't start before the eggs are in the hatcher.
-    $breed['early'] ??= max(0, min($days, $breed['hatch'] - $breed['lockdown']));
-  }
-  $config->set('breeds', $breeds)->save();
 }
