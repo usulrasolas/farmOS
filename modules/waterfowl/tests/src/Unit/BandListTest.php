@@ -17,11 +17,16 @@ use PHPUnit\Framework\Attributes\Group;
 class BandListTest extends UnitTestCase {
 
   /**
+   * The colors in these tests.
+   */
+  protected const array COLORS = ['Red', 'Blue', 'Light blue', 'Gold'];
+
+  /**
    * Bands are read the way they are typed.
    */
   #[DataProvider('lists')]
   public function testParse(string $text, array $bands): void {
-    $this->assertSame($bands, BandList::parse($text));
+    $this->assertSame($bands, BandList::parse($text, self::COLORS));
   }
 
   /**
@@ -30,10 +35,17 @@ class BandListTest extends UnitTestCase {
   public static function lists(): array {
     return [
       'commas and lines' => ["17, 18;19\n\n 20 ,", ['17', '18', '19', '20']],
-      'colors' => ['red  17, Blue 4', ['red 17', 'Blue 4']],
+      'colors' => ['red  17, Blue 4', ['Red 17', 'Blue 4']],
       'run' => ['9 to 11', ['9', '10', '11']],
-      'run with color' => ['red 9 to 11', ['red 9', 'red 10', 'red 11']],
-      'run with color twice' => ['red 9 to Red 10', ['red 9', 'red 10']],
+      'run with color' => ['red 9 to 11', ['Red 9', 'Red 10', 'Red 11']],
+      'run with color twice' => ['red 9 to Red 10', ['Red 9', 'Red 10']],
+      'run with color last' => ['9 to 10 red', ['Red 9', 'Red 10']],
+      'longer color' => ['LIGHT  blue 3, lightblue4', ['Light blue 3', 'Light blue 4']],
+      'only a color' => ['gold', ['Gold']],
+      'dash after color' => ['red-5', ['Red 5']],
+      'color inside a word' => ['Fred 5, redwood 6', ['Fred 5', 'redwood 6']],
+      'two colors' => ['red blue 5', ['red blue 5']],
+      'letters' => ['A7, red A7', ['A7', 'Red A7']],
       'leading zeros' => ['008..010', ['008', '009', '010']],
       'year in front' => ['26-08 to 10', ['26-08', '26-09', '26-10']],
       'dash is no run' => ['26-104', ['26-104']],
@@ -41,6 +53,24 @@ class BandListTest extends UnitTestCase {
       'twice' => ['5, 5', ['5', '5']],
       'nothing' => [" ,\n", []],
     ];
+  }
+
+  /**
+   * One band has one key, however it is typed, and the color is part of it.
+   */
+  public function testKey(): void {
+    $keys = fn (string ...$bands) => array_values(array_unique(array_map(fn ($band) => BandList::key($band, self::COLORS), $bands)));
+    $this->assertSame(['red|5'], $keys('Red 5', 'red 5', '5 red', 'RED5', '5-red', ' red   5 '));
+    $this->assertSame(['red|5', 'blue|5', 'light blue|5', '|5', 'red|'], $keys('red 5', 'blue 5', 'light blue 5', '5', 'red'));
+  }
+
+  /**
+   * The picked color is for bands that are typed without one.
+   */
+  public function testPicked(): void {
+    $this->assertSame(['Red 1', 'Red 2', 'Red 7'], BandList::parse('1 to 2, red 7', self::COLORS, 'Red'));
+    $this->expectException(\DomainException::class);
+    BandList::parse('1, blue 7', self::COLORS, 'Red');
   }
 
   /**

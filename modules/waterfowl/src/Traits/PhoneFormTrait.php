@@ -64,7 +64,7 @@ trait PhoneFormTrait {
     return [
       '#type' => 'textarea',
       '#title' => $title,
-      '#description' => $this->t('For example 17, 20 to 30, red 5'),
+      '#description' => $this->t('For example 17, 20 to 30. For mixed colors: red 5, blue 5'),
       '#rows' => 2,
       '#attributes' => ['autocomplete' => 'off', 'autocapitalize' => 'off', 'spellcheck' => 'false'],
       '#parents' => $parents,

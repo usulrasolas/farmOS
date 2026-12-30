@@ -7,6 +7,7 @@ namespace Drupal\farm_waterfowl;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_group\GroupMembershipInterface;
 use Drupal\farm_inventory\AssetInventoryInterface;
@@ -22,6 +23,8 @@ use Drupal\log\Entity\LogInterface;
  */
 class BirdRegister {
 
+  use StringTranslationTrait;
+
   /**
    * The quick form ID on the logs of band checks.
    */
@@ -32,6 +35,16 @@ class BirdRegister {
    */
   protected const int COUNTS = 3;
   protected const int COUNT_DAYS = 14;
+
+  /**
+   * The colors that are metal bands.
+   */
+  protected const array METALS = ['Silver', 'Gold', 'Copper'];
+
+  /**
+   * Colors that were just entered and aren't in the settings yet.
+   */
+  protected array $newColors = [];
 
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
@@ -46,6 +59,65 @@ class BirdRegister {
    */
   public function setting(string $key): int {
     return (int) $this->configFactory->get('farm_waterfowl.settings')->get($key);
+  }
+
+  /**
+   * Get the band colors to pick from.
+   *
+   * @return string[]
+   *   The names, in the order of the settings.
+   */
+  public function colors(): array {
+    return [...$this->configFactory->get('farm_waterfowl.settings')->get('band_colors') ?? [], ...$this->newColors];
+  }
+
+  /**
+   * Recognize a color that isn't in the settings yet.
+   *
+   * @return string
+   *   The color, or how it is already written in the settings.
+   */
+  public function addColor(string $color): string {
+    foreach ($this->colors() as $known) {
+      if (mb_strtolower(str_replace(' ', '', $known)) === mb_strtolower(str_replace(' ', '', $color))) {
+        return $known;
+      }
+    }
+    return $this->newColors[] = $color;
+  }
+
+  /**
+   * Add the new colors to the settings.
+   */
+  public function saveColors(): void {
+    if ($this->newColors) {
+      $colors = $this->colors();
+      $this->newColors = [];
+      $this->configFactory->getEditable('farm_waterfowl.settings')->set('band_colors', $colors)->save();
+    }
+  }
+
+  /**
+   * Get the band colors for a list to pick from, used last on top.
+   *
+   * @return array
+   *   For each color, its label. A metal is named as such, because gold plastic
+   *   and gold metal are easy to mix up.
+   */
+  public function colorOptions(): array {
+    $colors = $this->colors();
+    $used = [];
+    foreach ($this->animals(FALSE) as $id => $animal) {
+      if (($band = self::band($animal)) !== NULL && ($color = BandList::split($band, $colors)[0]) !== '') {
+        $used[$color] = $id;
+      }
+    }
+    arsort($used);
+    $options = [];
+    foreach (array_unique([...array_keys($used), ...$colors]) as $color) {
+      $options[$color] = in_array($color, self::METALS, TRUE) ? $this->t('@color (metal)', ['@color' => $color]) : $color;
+    }
+    return $options;
   }
 
   /**
@@ -86,10 +158,11 @@ class BirdRegister {
    */
   public function banded(bool $archived = FALSE): array {
     $birds = [];
+    $colors = $this->colors();
     // A band can be used again, and then the newest bird with it counts.
     foreach ($this->animals($archived) as $animal) {
       if (($band = self::band($animal)) !== NULL) {
-        $birds[BandList::key($band)] = $animal;
+        $birds[BandList::key($band, $colors)] = $animal;
       }
     }
     uksort($birds, strnatcmp(...));

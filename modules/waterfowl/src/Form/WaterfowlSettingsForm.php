@@ -9,6 +9,7 @@ use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 
@@ -123,6 +124,13 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       '#default_value' => array_intersect($this->config('farm_waterfowl.settings')->get('incubators') ?? [], array_keys($this->locations())),
     ];
     $form['incubators']['#access'] = (bool) $form['incubators']['#options'];
+    $form['band_colors'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Band colors'),
+      '#description' => $this->t('One on each line. These are the colors to pick from when entering bands. Keep a color that is still in use, because a bird is found by its color and number.'),
+      '#default_value' => implode("\n", $this->config('farm_waterfowl.settings')->get('band_colors') ?? []),
+      '#rows' => 6,
+    ];
     $numbers = [
       'band_weeks' => [$this->t('First reminder to band, in weeks after the hatch'), 1],
       'band_again_days' => [$this->t('Remind again after “Not yet”, in days'), 1],
@@ -144,17 +152,17 @@ class WaterfowlSettingsForm extends ConfigFormBase {
   }
 
   /**
-   * Get the submitted feeds, without blank lines and repeats.
+   * Get the lines of a submitted list, without blank lines and repeats.
    */
-  protected function submittedFeeds(FormStateInterface $form_state): array {
-    $feeds = [];
-    foreach (preg_split('/\R/u', $form_state->getValue('feeds')) as $feed) {
-      $feed = trim($feed);
-      if ($feed !== '') {
-        $feeds[mb_strtolower($feed)] ??= $feed;
+  protected function submittedLines(FormStateInterface $form_state, string $key): array {
+    $lines = [];
+    foreach (preg_split('/\R/u', (string) $form_state->getValue($key)) as $line) {
+      $line = trim((string) preg_replace('/\s+/u', ' ', $line));
+      if ($line !== '') {
+        $lines[mb_strtolower($line)] ??= $line;
       }
     }
-    return array_values($feeds);
+    return array_values($lines);
   }
 
   /**
@@ -211,9 +219,14 @@ class WaterfowlSettingsForm extends ConfigFormBase {
    */
   public function validateForm(array &$form, FormStateInterface $form_state) {
     parent::validateForm($form, $form_state);
-    foreach ($this->submittedFeeds($form_state) as $feed) {
+    foreach ($this->submittedLines($form_state, 'feeds') as $feed) {
       if (mb_strlen($feed) > 100) {
         $form_state->setErrorByName('feeds', $this->t('The name of a feed can have up to 100 characters.'));
+      }
+    }
+    foreach ($this->submittedLines($form_state, 'band_colors') as $color) {
+      if (!preg_match(BirdRecorder::COLOR, $color)) {
+        $form_state->setErrorByName('band_colors', $this->t('A band color can have only letters and spaces, up to 30: @color', ['@color' => $color]));
       }
     }
     $seen = [];
@@ -242,10 +255,11 @@ class WaterfowlSettingsForm extends ConfigFormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $this->config('farm_waterfowl.settings')
-      ->set('feeds', $this->submittedFeeds($form_state))
+      ->set('feeds', $this->submittedLines($form_state, 'feeds'))
       ->set('feed_groups', array_values($this->submittedGroups($form_state)))
       ->set('breeds', array_values($this->submittedBreeds($form_state)))
       ->set('incubators', array_map(intval(...), array_values(array_filter($form_state->getValue('incubators') ?: []))))
+      ->set('band_colors', $this->submittedLines($form_state, 'band_colors'))
       ->set('band_weeks', (int) $form_state->getValue('band_weeks'))
       ->set('band_again_days', (int) $form_state->getValue('band_again_days'))
       ->set('count_error', (int) $form_state->getValue('count_error'))
