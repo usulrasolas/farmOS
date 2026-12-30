@@ -172,7 +172,7 @@
   padding: 0;
 }
 
-.daily-round__reminders li {
+.daily-round .daily-round__reminders li {
   margin-block: 0;
   padding-block: 0.5rem;
   font-weight: 700;

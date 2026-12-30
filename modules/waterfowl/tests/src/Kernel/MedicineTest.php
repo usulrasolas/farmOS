@@ -148,6 +148,10 @@ class MedicineTest extends WaterfowlTestBase {
     $this->assertSame('Dr. A', $log->get('vet')->value);
     $this->assertSame('Product X', $log->get('quantity')->referencedEntities()[0]->get('material_type')->referencedEntities()[0]->label());
 
+    // This duck is known to be female, so only one day is given.
+    $lines = implode(' ', $this->holds()->describe($this->holds()->current()[$log->id()]));
+    $this->assertStringContainsString('Don’t sell Runner 2 before ' . date('D, M j', strtotime($this->day(9))) . '.', $lines);
+
     // Last dose on day -2 plus 10 days is day 8, so day 9 is free.
     $held = array_map(fn (int $day) => $this->eggsHeld($this->ducks, $day), [-5, -4, 0, 8, 9]);
     $this->assertSame([FALSE, TRUE, TRUE, TRUE, FALSE], $held);
