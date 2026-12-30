@@ -154,6 +154,8 @@ class ReportsTest extends WaterfowlTestBase {
     $this->save(BirdRecorder::class, ['change' => ['what' => 'died', 'bands' => 'red 1']]);
     $this->save(BirdRecorder::class, ['change' => ['what' => 'missing', 'bands' => 'red 2, red 3']]);
     $this->save(RoundRecorder::class, ['flocks' => [$this->ducks->id() => ['count' => '9', 'problem' => ['kind' => 'died']]]]);
+    // What changes in the second of a count is taken as before it.
+    sleep(1);
 
     $from = $this->ago(6);
     $this->assertSame(['died' => 3, 'missing' => 2], $this->reports()->losses($from, $this->ago(0)));
@@ -171,9 +173,8 @@ class ReportsTest extends WaterfowlTestBase {
     $this->assertSame(['died' => 4, 'missing' => 0], $this->reports()->losses($from, $this->ago(0)));
 
     $page = $this->page();
-    // The bird that came back counts for the average only if that was saved in
-    // a later second than the count: 8 + (9 − 7), or else 8 + (9 − 8).
-    $this->assertMatchesRegularExpression('/Farm ducks 8 about (10|9), 1 count/', $page);
+    // 7 were on record when 9 were counted, so 2 more than the 8 of now.
+    $this->assertStringContainsString('Farm ducks 8 about 10, 1 count', $page);
     $this->assertStringContainsString('Not in a flock 10 – All 18', $page);
     $this->assertStringContainsString('1 death report from the daily round is still open', $page);
   }

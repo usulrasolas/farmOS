@@ -8,6 +8,7 @@ use Drupal\Core\Block\Attribute\Block;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\Core\Render\Element;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
@@ -99,11 +100,14 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
         'title' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Late and coming up')],
       ] + $this->reminderLists($tasks, 'waterfowl-links__reminders');
     }
-    $build['everything'] = [
-      '#type' => 'inline_template',
-      '#template' => '<a id="everything" class="waterfowl-links__everything" href="#everything">{{ text }}</a>',
-      '#context' => ['text' => $this->t('Show the map, all tasks and the totals too')],
-    ];
+    // Who gets none of these links keeps the rest of the dashboard.
+    if (Element::children($build)) {
+      $build['everything'] = [
+        '#type' => 'inline_template',
+        '#template' => '<a id="everything" class="waterfowl-links__everything" href="#everything">{{ text }}</a>',
+        '#context' => ['text' => $this->t('Show the map, all tasks and the totals too')],
+      ];
+    }
     $cache->applyTo($build);
     return $build;
   }

@@ -99,7 +99,7 @@ class FlocksTest extends WaterfowlTestBase {
       return Element::children($build);
     };
     $all = ['daily-round', 'sales', 'purchases', 'incubation', 'birds', 'move', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
-    $this->assertSame($all, $links());
+    $this->assertSame(['band', ...$all, 'everything'], $links());
     $this->setCurrentUser(new AnonymousUserSession());
     $this->assertSame([], $links());
   }
