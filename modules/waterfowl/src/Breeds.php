@@ -20,12 +20,13 @@ class Breeds {
    *
    * @return array
    *   Arrays with the days for "candle", "lockdown" and "hatch", keyed by breed
-   *   name. The day the eggs are set is day 0.
+   *   name. The day the eggs are set is day 0. "early" is how many days before
+   *   the hatch day to start watching.
    */
   public function load(): array {
     $breeds = [];
     foreach ($this->configFactory->get('farm_waterfowl.settings')->get('breeds') ?? [] as $breed) {
-      $breeds[$breed['name']] = array_intersect_key($breed, array_flip(['candle', 'lockdown', 'hatch']));
+      $breeds[$breed['name']] = array_intersect_key($breed, array_flip(['candle', 'lockdown', 'hatch', 'early']));
     }
     return $breeds;
   }

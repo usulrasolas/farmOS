@@ -18,7 +18,19 @@
 
 @media (max-width: 40rem) {
   .waterfowl-breeds :is(th, td) {
-    padding-inline: 0.25rem;
+    padding-inline: 0.125rem;
+  }
+
+  .waterfowl-breeds th {
+    font-size: 0.75rem;
+  }
+
+  .waterfowl-breeds th:first-child {
+    min-width: 6.5rem;
+  }
+
+  .waterfowl-breeds .form-type--number {
+    min-width: 2.75rem;
   }
 
   .waterfowl-breeds .form-element {

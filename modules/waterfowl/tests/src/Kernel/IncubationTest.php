@@ -12,6 +12,7 @@ use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\Controller\HatchController;
 use Drupal\farm_waterfowl\EggBatches;
 use Drupal\farm_waterfowl\Form\WaterfowlSettingsForm;
+use Drupal\farm_waterfowl\HatchReminders;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\log\Entity\Log;
@@ -441,14 +442,149 @@ class IncubationTest extends WaterfowlTestBase {
   }
 
   /**
+   * Get the text of the reminders, with "BATCH" for the name of the batch.
+   */
+  protected function reminders(AssetInterface $batch): array {
+    return array_map(
+      fn (array $link) => str_replace((string) $batch->label(), 'BATCH', (string) $link['#title']),
+      \Drupal::service(HatchReminders::class)->build(),
+    );
+  }
+
+  /**
+   * Get a day as the reminders write it, some days from now.
+   */
+  protected function dayFromNow(int $days): string {
+    return (new \DateTimeImmutable("$days days"))->format('D, M j');
+  }
+
+  /**
+   * Lockdown and a fixed hatch day show from the day before until done.
+   */
+  public function testRemindersForFixedDay(): void {
+    $expected = [
+      23 => [],
+      24 => ['Lockdown tomorrow: BATCH'],
+      25 => ['Lockdown today: BATCH'],
+      26 => ["Lockdown was due {$this->dayFromNow(-1)}: BATCH"],
+      27 => ["Lockdown was due {$this->dayFromNow(-2)}: BATCH", 'Hatch due tomorrow: BATCH'],
+    ];
+    foreach ($expected as $day => $lines) {
+      $batch = $this->setEggs('10', $day, ['breed' => 'Runner']);
+      $this->assertSame($lines, $this->reminders($batch), "Day $day");
+      $this->step($batch, ['hatched' => '0']);
+      $this->assertSame([], $this->reminders($batch));
+    }
+
+    // Moving the eggs ends one, and only the end of the hatch ends the other.
+    $batch = $this->setEggs('10', 28, ['breed' => 'Runner']);
+    $this->step($batch, ['moved' => '1']);
+    $this->assertSame(['Hatch due today: BATCH'], $this->reminders($batch));
+    $this->step($batch, ['hatched' => '3', 'more' => '1']);
+    $this->assertCount(1, $this->reminders($batch));
+    $this->step($batch, ['hatched' => '2']);
+    $this->assertSame([], $this->reminders($batch));
+
+    $batch = $this->setEggs('10', 30, ['breed' => 'Runner']);
+    $this->step($batch, ['moved' => '1']);
+    $this->assertSame(["Hatch was due {$this->dayFromNow(-2)}: BATCH"], $this->reminders($batch));
+  }
+
+  /**
+   * Geese get a date to start watching from, and not one fixed day.
+   */
+  public function testRemindersForGeese(): void {
+    // Lockdown is on day 27, watching starts on day 28, and day 30 is usual.
+    $watch = fn (int $day) => "Watch for the hatch from {$this->dayFromNow(28 - $day)}, usually around {$this->dayFromNow(30 - $day)}: BATCH";
+    $expected = [
+      26 => [],
+      27 => [$watch(27)],
+      28 => [$watch(28)],
+      30 => [$watch(30)],
+      32 => ["Hatch was due around {$this->dayFromNow(-2)}: BATCH"],
+    ];
+    foreach ($expected as $day => $lines) {
+      $batch = $this->setEggs('6', $day, ['breed' => 'Toulouse goose']);
+      $this->step($batch, ['moved' => '1']);
+      $this->assertSame($lines, $this->reminders($batch), "Day $day");
+      $this->step($batch, ['hatched' => '0']);
+    }
+  }
+
+  /**
+   * The start of the watch follows the date on the pending log.
+   *
+   * So batches that were set before this setting existed have one too.
+   */
+  public function testWatchFollowsLog(): void {
+    $batch = $this->setEggs('6', 20, ['breed' => 'Toulouse goose']);
+    $this->step($batch, ['moved' => '1']);
+    $this->assertSame([], $this->reminders($batch));
+    $hatch = $this->read($batch)['due']['hatch'];
+    $hatch->set('timestamp', (new \DateTimeImmutable('+2 days'))->getTimestamp())->save();
+    $this->assertSame(["Watch for the hatch from {$this->dayFromNow(0)}, usually around {$this->dayFromNow(2)}: BATCH"], $this->reminders($batch));
+
+    // Without the setting there is one fixed day.
+    $breeds = $this->config('farm_waterfowl.settings')->get('breeds');
+    foreach ($breeds as &$breed) {
+      unset($breed['early']);
+    }
+    $this->config('farm_waterfowl.settings')->set('breeds', $breeds)->save();
+    $this->assertSame([], $this->reminders($batch));
+    $hatch->set('timestamp', (new \DateTimeImmutable('+1 day'))->getTimestamp())->save();
+    $this->assertSame(['Hatch due tomorrow: BATCH'], $this->reminders($batch));
+  }
+
+  /**
+   * The reminders are on the daily round, the dashboard and the batch's card.
+   */
+  public function testWhereRemindersShow(): void {
+    $batch = $this->setEggs('6', 28, ['breed' => 'Toulouse goose']);
+    $this->step($batch, ['moved' => '1']);
+    $line = "Watch for the hatch from {$this->dayFromNow(0)}, usually around {$this->dayFromNow(2)}: {$batch->label()}";
+
+    $round = \Drupal::formBuilder()->getForm(QuickForm::class, 'daily_round');
+    $this->assertSame([$line], array_map(fn (array $item) => (string) $item['#title'], $round['reminders']['#items']));
+    $this->assertSame('/quick/incubation', $round['reminders']['#items'][0]['#url']->toString());
+
+    $block = \Drupal::service('plugin.manager.block')->createInstance('farm_waterfowl_links')->build();
+    $this->assertSame(0, $block['#cache']['max-age']);
+    $this->assertStringContainsString($line, (string) \Drupal::service('renderer')->renderInIsolation($block));
+
+    $card = \Drupal::formBuilder()->getForm(QuickForm::class, 'incubation')['batches'][$batch->id()];
+    $this->assertSame("Hatch: watch from {$this->dayFromNow(0)}, usually around {$this->dayFromNow(2)}", (string) $card['due']['#plain_text']);
+
+    // Somebody who can't open the form gets no reminders.
+    $this->setUpCurrentUser([], ['view any asset']);
+    $this->assertSame([], \Drupal::service(HatchReminders::class)->build());
+  }
+
+  /**
+   * The update adds the days to the breeds that a site already has.
+   */
+  public function testEarlyUpdate(): void {
+    $breed = fn (string $name, int $lockdown = 27) => ['name' => $name, 'candle' => 7, 'lockdown' => $lockdown, 'hatch' => 30];
+    $this->config('farm_waterfowl.settings')->set('breeds', [
+      $breed('Toulouse goose'),
+      $breed('Pilgrim goose', 29),
+      $breed('Runner'),
+      $breed('Call duck') + ['early' => 1],
+    ])->save();
+    require_once __DIR__ . '/../../../farm_waterfowl.post_update.php';
+    farm_waterfowl_post_update_watch_for_hatch();
+    $this->assertSame([2, 1, 0, 1], array_column($this->config('farm_waterfowl.settings')->get('breeds'), 'early'));
+  }
+
+  /**
    * The settings form changes breeds, and refuses days that are out of order.
    */
   public function testSettingsForm(): void {
-    $row = fn (string $name, string $candle, string $lockdown, string $hatch) => [
+    $row = fn (string $name, string $candle, string $lockdown, string $hatch, string $early = '') => [
       'name' => $name,
       'candle' => $candle,
       'lockdown' => $lockdown,
       'hatch' => $hatch,
+      'early' => $early,
     ];
     // Rows that a test leaves out keep their old values, so start without any.
     $this->config('farm_waterfowl.settings')->set('breeds', [])->save();
@@ -457,11 +593,13 @@ class IncubationTest extends WaterfowlTestBase {
       \Drupal::formBuilder()->submitForm(WaterfowlSettingsForm::class, $form_state);
       return $form_state->getErrors();
     };
-    $this->assertSame([], $submit([$row(' Pilgrim goose ', '8', '26', '29'), $row('', '7', '25', '28')]));
+    $this->assertSame([], $submit([$row(' Pilgrim goose ', '8', '26', '29', '3'), $row('', '7', '25', '28')]));
     $this->assertEquals([
-      ['name' => 'Pilgrim goose', 'candle' => 8, 'lockdown' => 26, 'hatch' => 29],
+      ['name' => 'Pilgrim goose', 'candle' => 8, 'lockdown' => 26, 'hatch' => 29, 'early' => 3],
     ], $this->config('farm_waterfowl.settings')->get('breeds'));
     $this->assertCount(1, $submit([$row('Pilgrim goose', '8', '30', '29')]));
+    // Watching can't start before the eggs are in the hatcher.
+    $this->assertCount(1, $submit([$row('Pilgrim goose', '8', '26', '29', '4')]));
     $this->assertCount(1, $submit([$row('Pilgrim goose', '8', '26', '29'), $row('pilgrim goose', '8', '26', '29')]));
   }
 
