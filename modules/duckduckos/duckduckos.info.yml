@@ -1,0 +1,7 @@
+name: DuckDuckOS
+description: Duck and goose look for waterfowl farms. Colors, logo and icons only; no form logic.
+type: module
+package: farmOS Contrib
+core_version_requirement: ^11
+dependencies:
+  - farm:farm_ui_theme

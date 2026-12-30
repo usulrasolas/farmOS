@@ -1,0 +1,179 @@
+/**
+ * @file
+ * DuckDuckOS "Waddle" colors, type and branding on top of the Gin theme.
+ *
+ * Plum for actions, yolk yellow only for the logo on plum, cream and river blue
+ * for the farm's touch. Warning and error colors are left to Gin.
+ */
+
+@font-face {
+  font-family: "DuckDuckOS Fredoka";
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("../fonts/fredoka-latin-600-normal.woff2") format("woff2");
+}
+
+:root {
+  --ddo-bar: #2e2148;
+  --ddo-accent: #4b2e83;
+  --ddo-river: #1f6694;
+  --ddo-head: "DuckDuckOS Fredoka", system-ui, sans-serif;
+}
+
+html.gin--dark-mode {
+  --ddo-accent: #c5aeff;
+  --ddo-river: #8cc8f5;
+}
+
+html body[data-gin-accent] {
+  --gin-color-primary-rgb: 75, 46, 131;
+  --gin-color-primary: #4b2e83;
+  --gin-color-primary-hover: #3b2369;
+  --gin-color-primary-active: #2e1b52;
+  --gin-color-primary-light: #efeaf8;
+  --gin-color-primary-light-hover: #e4dcf3;
+  --gin-color-primary-light-active: #d7cfe6;
+  --gin-color-button-text: #fff;
+  --gin-color-focus: var(--ddo-river);
+  --gin-bg-app: #fbf7f2;
+}
+
+html.gin--dark-mode body[data-gin-accent] {
+  --gin-color-primary-rgb: 197, 174, 255;
+  --gin-color-primary: #c5aeff;
+  --gin-color-primary-hover: #d6c6ff;
+  --gin-color-primary-active: #e4d9ff;
+  --gin-color-primary-light: #282236;
+  --gin-color-primary-light-hover: #322a45;
+  --gin-color-primary-light-active: #3d3552;
+  --gin-color-button-text: #1b0f38;
+  --gin-bg-app: #121018;
+}
+
+h1.page-title,
+.daily-round__flock > legend > .fieldset__label,
+.toolbar-logo::after,
+.user-login-form::before {
+  font-family: var(--ddo-head);
+}
+
+/* Phone title bar. */
+html body #gin-toolbar-bar {
+  background: var(--ddo-bar);
+}
+
+@media (max-width: 975px) {
+  html body #gin-toolbar-bar::after {
+    content: "DuckDuckOS";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font: 700 1.25rem var(--ddo-head);
+    pointer-events: none;
+  }
+}
+
+/* Plum side menu. Gin colors its parts from these names. */
+html body .toolbar .toolbar-menu-administration {
+  --gin-bg-layer: var(--ddo-bar);
+  --gin-bg-layer2: var(--ddo-bar);
+  --gin-bg-layer3: #3d2e62;
+  --gin-bg-header: var(--ddo-bar);
+  --gin-color-text: #fff;
+  --gin-color-text-light: #e4dcf3;
+  --gin-color-title: #fff;
+  --gin-color-primary: #ffd45a;
+  --gin-color-primary-rgb: 255, 212, 90;
+  --gin-color-primary-hover: #ffd45a;
+  --gin-color-primary-active: #ffd45a;
+  --gin-color-primary-light: #3d2e62;
+  --gin-color-primary-light-hover: #3d2e62;
+  --gin-icon-color: #fff;
+  --gin-border-color: #4a3a73;
+  background: var(--ddo-bar);
+  color: #fff;
+}
+
+html body .toolbar #toolbar-item-administration-tray.toolbar-tray-vertical,
+html body .toolbar .toolbar-menu-administration .toolbar-menu {
+  background: var(--ddo-bar);
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration a,
+html body .toolbar .toolbar-bar .toolbar-menu-administration a::before {
+  color: #fff;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon::before {
+  background-color: #fff;
+}
+
+/* The name under the logo in the side menu. */
+html body .toolbar .toolbar-menu-administration .toolbar-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  text-align: center;
+}
+
+/* Keep Gin's hover highlight behind the words, not over them. */
+html body .toolbar .toolbar-bar .toolbar-menu-administration a.toolbar-icon {
+  isolation: isolate;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration a.toolbar-icon::after {
+  z-index: -1;
+}
+
+.toolbar .toolbar-bar #toolbar-item-administration-tray .toolbar-logo img.toolbar-icon-home {
+  display: block;
+  max-width: 56px;
+  margin: 12px auto 4px;
+}
+
+body[data-toolbar-menu="open"] .toolbar-logo::after {
+  content: "DuckDuckOS";
+  display: block;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/* Log in. The logo file is the one place to change the mark. */
+.user-login-form::before {
+  content: "DuckDuckOS";
+  display: block;
+  margin-block-end: 1rem;
+  padding-block-start: 104px;
+  background: url("../images/logo.svg") top center / 96px no-repeat;
+  color: var(--gin-color-title);
+  font-size: 1.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* A river under the page title, as on the farm's website. */
+.ddo-page h1.page-title {
+  padding-block-end: 14px;
+  background:
+    url("../images/river.svg") left bottom / 48px 10px repeat-x;
+}
+
+/* Footprint beside the save messages of the daily round. */
+.daily-round__status:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/webfoot.svg") center / contain no-repeat;
+  mask: url("../icons/webfoot.svg") center / contain no-repeat;
+}
+
+.block-farm-powered-by-block a {
+  color: var(--gin-color-primary);
+}
