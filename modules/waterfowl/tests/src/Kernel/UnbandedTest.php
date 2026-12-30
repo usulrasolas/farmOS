@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\MedicineRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales;
 use Drupal\log\Entity\Log;
@@ -296,6 +297,21 @@ class UnbandedTest extends WaterfowlTestBase {
     $this->assertStringContainsString('Saved today: 14 table eggs at 12:00 AM · 6 table eggs at 12:00 AM · about 50 birds at 12:00 AM', $html);
     $this->assertStringContainsString('Saved today: 40.5 lb Scratch at 12:00 AM', $html);
     $this->assertStringNotContainsString('99', strip_tags($html));
+  }
+
+  /**
+   * One egg is an egg, and a death that was matched to a bird is shown too.
+   */
+  public function testSavedTodayDeath(): void {
+    $now = \Drupal::time()->getCurrentTime();
+    $id = $this->ducks->id();
+    $this->save(['timestamp' => $now - 172800, 'add' => ['bands' => 'red 5, red 6', 'breed' => 'Runner', 'flock' => $id]]);
+    $this->save(['timestamp' => $now, 'flocks' => [$id => ['cracked' => '1', 'problem' => ['kind' => 'died', 'band' => 'red 5']]]], RoundRecorder::class);
+    $time = date('g:i A', $now);
+    $this->assertSame(["flock-$id" => "Saved today: 1 cracked egg at $time · died: Runner Red 5 at $time"], \Drupal::service(RoundSummary::class)->today());
+    // Adding or moving a bird isn't part of a round.
+    $this->save(['change' => ['what' => 'sold', 'bands' => 'red 6']]);
+    $this->assertCount(1, \Drupal::service(RoundSummary::class)->today());
   }
 
   /**

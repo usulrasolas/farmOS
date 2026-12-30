@@ -23,6 +23,7 @@ class RoundSummary {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected FeedGroups $feedGroups,
     protected TimeInterface $time,
+    protected BirdRegister $register,
   ) {}
 
   /**
@@ -50,7 +51,7 @@ class RoundSummary {
     $storage = $this->entityTypeManager->getStorage('log');
     $ids = $storage->getQuery()
       ->accessCheck(TRUE)
-      ->condition('quick', 'daily_round')
+      ->condition('quick', ['daily_round', 'birds'], 'IN')
       ->condition('status', 'abandoned', '<>')
       ->condition('timestamp', (int) strtotime(date('Y-m-d', $now)), '>=')
       ->condition('timestamp', $now, '<=')
@@ -64,12 +65,21 @@ class RoundSummary {
     $parts = [];
     foreach ($storage->loadMultiple($ids) as $log) {
       $flocks = $log->get('asset')->referencedEntities();
+      if ($this->isFrom($log, 'birds')) {
+        // A death that was matched to a bird is a log of the Birds form. The
+        // log took the bird out of its flock, so look just before it.
+        $dead = $log->bundle() === 'observation' && $log->get('is_group_assignment')->value && str_starts_with((string) $log->label(), BirdRecorder::FATES['died'] . ':');
+        $flock = $dead && $flocks ? $this->register->flock($flocks[0], (int) $log->get('timestamp')->value - 1) : NULL;
+        if (!$flock) {
+          continue;
+        }
+        $flocks = [$flock];
+      }
       if ($log->bundle() === 'input') {
         $group = $groups[$this->flocksKey($flocks)] ?? NULL;
         $key = $group === NULL ? NULL : self::feedKey($group);
       }
       else {
-        // A death of a banded bird is a log of that bird.
         $key = $flocks && $flocks[0]->bundle() === 'group' ? self::flockKey($flocks[0]->id()) : NULL;
       }
       if ($key !== NULL) {
@@ -80,6 +90,13 @@ class RoundSummary {
       }
     }
     return array_map(fn (array $list) => (string) $this->t('Saved today: @list', ['@list' => implode(' · ', $list)]), $parts);
+  }
+
+  /**
+   * Check whether a quick form made a log.
+   */
+  protected function isFrom(LogInterface $log, string $form): bool {
+    return in_array($form, array_column($log->get('quick')->getValue(), 'value'), TRUE);
   }
 
   /**
@@ -104,11 +121,15 @@ class RoundSummary {
         $amounts[] = trim("$value {$quantity->get('units')->entity?->label()} $feed");
       }
       elseif ($label === RoundRecorder::COUNT) {
-        $amounts[] = (string) $this->t('about @count birds', ['@count' => $value]);
+        $amounts[] = (string) $this->formatPlural((int) $value, 'about 1 bird', 'about @count birds');
       }
       elseif (in_array($label, RoundRecorder::GRADES, TRUE)) {
-        $amounts[] = $value . ' ' . mb_strtolower($label);
+        $eggs = mb_strtolower($label);
+        $amounts[] = "$value " . ($value === 1.0 ? preg_replace('/s$/', '', $eggs) : $eggs);
       }
+    }
+    if ($this->isFrom($log, 'birds')) {
+      return lcfirst((string) $log->label());
     }
     // A problem is named by how it starts, such as "Sick or hurt".
     return $amounts ? implode(', ', $amounts) : mb_strtolower(explode(':', (string) $log->label())[0]);
