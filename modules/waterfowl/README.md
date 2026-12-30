@@ -7,6 +7,8 @@ Adds quick forms that are laid out for a phone:
 - **Incubation** sets eggs, shows what is due, and records candling and hatches.
 - **Birds** bands young, adds birds, and records deaths, sales and moves.
 - **Band check** shows which banded birds are present, missing or unexpected.
+- **Medicine** records what birds were given, and which eggs and birds can't be
+  sold yet.
 
 It doesn't change any other farmOS module.
 
@@ -184,6 +186,84 @@ than 14 days), and M birds that check didn't find:
 the settings. For example, 60 birds and counts of 58, 56 and 57 give d = 3, which
 is more than 2 × 2 ÷ √3 = 2.3. A single count of 57 also gives 3, but its limit is
 4. Both are tests. This assumes that counts are off evenly in both directions.
+
+## Medicine and holds
+
+Open **Quick forms > Medicine** (`/quick/medicine`). It saves one medical log with
+the birds or flocks, the product, the dose, the first and last day, and the days to
+wait for eggs and for birds. While something is on hold, it shows on top of the
+daily round.
+
+**The days to wait are never filled in or suggested.** They come from the product
+label or a vet, and the form asks which. In the US:
+
+- The label counts only when the medicine is used as the label says. Another
+  species, another use, another dose or another way to give it is extralabel use
+  ([21 CFR 530.3(a)](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-E/part-530)).
+- For extralabel use in food animals, a vet must be involved and sets the time to
+  wait ([FDA](https://www.fda.gov/animal-veterinary/animal-health-literacy/talk-you-treat),
+  21 CFR 530.11 and 530.20(a)(2)). So if the label doesn't cover ducks or geese that
+  lay, ask a vet.
+- Some drugs may not be used that way in food animals at all, whatever the wait
+  (21 CFR 530.41). This form doesn't check for them.
+
+### The days on hold
+
+With L the calendar day of the last dose and W the days to wait:
+
+- On hold: from the first dose up to and including day L + W
+- Free: from day L + W + 1
+
+This is never too short. A dose at any time of day L is W × 24 hours old at the same
+time of day L + W, and the first free day starts after that. It is at most 24 hours
+too long. For example, a last dose on January 2 with 10 days holds up to January 12,
+and January 13 is free. (These numbers are made up to show the sum.)
+
+If L or W isn't known, the hold has no end. With W = 0 the hold covers the days of
+the treatment. If the label or the vet says that eggs can be sold during it, clear
+the hold.
+
+### Which eggs
+
+What counts is the day an egg was laid and not the day it is sold. An egg laid on
+hold stays on hold after the hold ends.
+
+Eggs are recorded for a flock, so nobody knows which bird laid one. With T the
+treated birds and B(f, d) the birds in flock f on day d, including the flocks inside
+it, the eggs that f laid on day d are on hold when T ∩ B(f, d) isn't empty:
+
+- One treated farm duck puts the eggs of all farm ducks on hold.
+- If the duck is kept apart from the first dose on, only the eggs of the place it is
+  in are on hold. If it goes back too early, its flock is on hold from that day.
+- If it was taken out later, its flock is on hold up to and including that day.
+- One treated goose puts the eggs of its pair on hold, and the eggs that were
+  recorded for the geese without a nest. Another pair's eggs stay free.
+- A drake or gander puts no eggs on hold, if the sex is on record.
+
+A pen has to be one flock for this to work. Flocks that share nests should be one
+group asset.
+
+**Hatching eggs** follow the same rule, because whoever buys them can still eat
+them. Setting your own eggs isn't stopped. Ask the vet whether the medicine affects
+the hatch. Ducklings from such eggs are not put on hold by themselves.
+
+### Which birds
+
+A bird is on hold if it was treated itself, or was in a treated flock on a day from
+the first to the last dose. This follows it to another flock, and follows young when
+they are split up or banded. Birds that only share a pen with a treated one are free.
+A female is on hold until both waits are over, because the buyer would get her eggs.
+For a male only the days for birds count.
+
+### Changing a hold
+
+A new last dose or a longer wait can be entered at any time. Ending a hold earlier
+takes a reason. **Clear** ends it as of today, so eggs laid before today stay on
+hold. **Entered by mistake** removes it, along with a move to another flock that was
+entered with it. The log keeps every earlier version.
+
+Only medicine that is entered on this form makes a hold. A medical log that is added
+elsewhere in farmOS doesn't.
 
 ## Why a round is never lost or saved twice
 

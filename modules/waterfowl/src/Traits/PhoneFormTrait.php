@@ -74,7 +74,7 @@ trait PhoneFormTrait {
   /**
    * Add the ID of the entry, the Save bar and what the phone needs to send it.
    */
-  protected function birdForm(array $form, string $store): array {
+  protected function birdForm(array $form, string $store, string $route = 'farm_waterfowl.birds'): array {
     // Each page needs its own entry ID.
     $form['#cache']['max-age'] = 0;
     $form['#attributes']['class'][] = 'daily-round';
@@ -100,7 +100,7 @@ trait PhoneFormTrait {
       'uid' => (int) $this->currentUser->id(),
       'store' => $store,
       'reload' => TRUE,
-      'saveUrl' => Url::fromRoute('farm_waterfowl.birds')->toString(),
+      'saveUrl' => Url::fromRoute($route)->toString(),
       'tokenUrl' => Url::fromRoute('system.csrftoken')->toString(),
       'loginUrl' => Url::fromRoute('user.login', [], ['query' => ['destination' => "/quick/$store"]])->toString(),
     ];

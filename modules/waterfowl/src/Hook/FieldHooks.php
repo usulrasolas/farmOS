@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl\Hook;
+
+use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\farm_field\FarmFieldFactoryInterface;
+
+/**
+ * Field hook implementations for farm_waterfowl.
+ */
+class FieldHooks {
+
+  use StringTranslationTrait;
+
+  public function __construct(
+    protected FarmFieldFactoryInterface $farmFieldFactory,
+  ) {}
+
+  /**
+   * Implements hook_farm_entity_bundle_field_info().
+   *
+   * These fields decide what is under hold. They show on a medical log, but can
+   * only be changed on the Medicine form, which asks for a reason and keeps the
+   * dates valid. The dates are text such as 2027-01-02, because a hold is about
+   * days and not times.
+   */
+  #[Hook('farm_entity_bundle_field_info')]
+  public function farmEntityBundleFieldInfo(EntityTypeInterface $entity_type, string $bundle): array {
+    if ($entity_type->id() !== 'log' || $bundle !== 'medical') {
+      return [];
+    }
+    $fields = [
+      'hold_dose' => ['string', $this->t('Dose')],
+      'hold_last_dose' => ['string', $this->t('Day of the last dose')],
+      'hold_egg_days' => ['integer', $this->t('Days to wait for eggs')],
+      'hold_bird_days' => ['integer', $this->t('Days to wait for birds')],
+      'hold_days_from' => ['list_string', $this->t('Who set the days to wait')],
+      'hold_cleared' => ['string', $this->t('Day the hold was cleared')],
+    ];
+    $definitions = [];
+    foreach (array_keys($fields) as $weight => $name) {
+      [$type, $label] = $fields[$name];
+      $definitions[$name] = $this->farmFieldFactory->bundleFieldDefinition([
+        'type' => $type,
+        'label' => $label,
+        'hidden' => 'form',
+        'weight' => ['view' => $weight - 30],
+      ] + ($type === 'list_string' ? [
+        'allowed_values' => [
+          'label' => $this->t('Product label'),
+          'vet' => $this->t('Vet'),
+        ],
+      ] : []));
+    }
+    return $definitions;
+  }
+
+}
