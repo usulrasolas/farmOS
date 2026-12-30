@@ -17,6 +17,7 @@ use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Traits\QuickQuantityTrait;
+use Drupal\fraction\Fraction;
 use Drupal\log\Entity\Log;
 use Drupal\log\Entity\LogInterface;
 use Drupal\quantity\Entity\QuantityInterface;
@@ -167,6 +168,32 @@ abstract class RecorderBase {
   }
 
   /**
+   * Read some text.
+   */
+  protected function text(array $values, string $key, int $max = 5000): string {
+    $text = $values[$key] ?? '';
+    $text = is_string($text) ? trim($text) : '';
+    if (mb_strlen($text) > $max) {
+      $this->refuse($this->t('“@text…” is too long.', ['@text' => mb_substr($text, 0, 20)]));
+    }
+    return $text;
+  }
+
+  /**
+   * Read a price or a cost, or NULL if it was left blank.
+   */
+  protected function price(mixed $price, string $label = 'price'): ?string {
+    if ($price === NULL) {
+      return NULL;
+    }
+    $price = is_scalar($price) ? ltrim(trim((string) $price), '$ ') : '';
+    if (!preg_match('/^(\d{1,6}(\.\d{0,2})?|\.\d{1,2})$/D', $price)) {
+      $this->refuse($this->t('The @label must be a number such as 5 or 12.50, for everything together.', ['@label' => $label]));
+    }
+    return sprintf('%.2F', (float) $price);
+  }
+
+  /**
    * Create a quantity that counts something.
    */
   protected function countQuantity(string $label, int $number, string $units, array $values = []): QuantityInterface {
@@ -177,6 +204,20 @@ abstract class RecorderBase {
       // As a fraction, because createQuantity() drops a plain zero.
       'value' => ['numerator' => $number, 'denominator' => 1],
       'units' => $units,
+    ]);
+  }
+
+  /**
+   * Create a quantity of money.
+   */
+  protected function moneyQuantity(string $label, string $amount): QuantityInterface {
+    $fraction = Fraction::createFromDecimal($amount);
+    return $this->createQuantity([
+      'type' => 'standard',
+      'measure' => 'value',
+      'label' => $label,
+      'value' => ['numerator' => $fraction->getNumerator(), 'denominator' => $fraction->getDenominator()],
+      'units' => Sales::CURRENCY,
     ]);
   }
 

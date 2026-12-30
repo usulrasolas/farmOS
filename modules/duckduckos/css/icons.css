@@ -192,6 +192,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
   -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
 }
 
+.flock-reports__card--spending > h2::before {
+  -webkit-mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat; mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat;
+}
+
 html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-sales::before {
   -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
 }
@@ -210,6 +214,26 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 
 html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-log-typefarm-log-medical::before {
   -webkit-mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat; mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-purchases::before {
+  -webkit-mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat; mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-log-typefarm-log-waterfowl-purchase::before {
+  -webkit-mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat; mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat;
+}
+
+.admin-item:has(> a[href$="/quick/purchases"]) .admin-item__title::before,
+.ddo-page-purchases h1.page-title::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat; mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat;
 }
 
 .admin-item:has(> a[href$="/quick/sales"]) .admin-item__title::before,
@@ -264,6 +288,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 
 .waterfowl-links__link--sales::before {
   -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
+}
+
+.waterfowl-links__link--purchases::before {
+  -webkit-mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat; mask: url("../icons/sack.svg?v=353e47bf") center / contain no-repeat;
 }
 
 .waterfowl-links__link--incubation::before {

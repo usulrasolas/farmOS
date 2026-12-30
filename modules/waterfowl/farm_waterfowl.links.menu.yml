@@ -1,6 +1,6 @@
 farm_waterfowl.reports:
   title: 'Flock reports'
-  description: 'Eggs, feed, birds, hatches and sales.'
+  description: 'Eggs, feed, birds, hatches, sales and spending.'
   parent: farm.base
   route_name: farm_waterfowl.reports
   weight: -5

@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\MedicineRecorder;
+use Drupal\farm_waterfowl\PurchaseRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\log\Entity\Log;
@@ -208,12 +209,40 @@ class ReportsTest extends WaterfowlTestBase {
   }
 
   /**
+   * Test spending, where a feed's cost a pound is weighted by the pounds.
+   */
+  public function testSpending(): void {
+    $this->save(PurchaseRecorder::class, ['bought' => ['feed1' => ['feed' => 'Waterfowl', 'bags' => '1', 'size' => '50', 'cost' => '20.10']]]);
+    $this->save(PurchaseRecorder::class, [
+      'bought' => [
+        'feed1' => ['feed' => 'Waterfowl', 'bags' => '3', 'size' => '50', 'cost' => '51.90'],
+        'feed2' => ['feed' => 'Scratch', 'size' => '100', 'cost' => '30'],
+      ],
+    ], 2);
+    // The averages of the two prices, 0.402 and 0.346, would give 0.374. But
+    // 72.00 for 200 lb is 0.36.
+    $this->assertStringContainsString('Feed lb Cost Cost a lb Scratch 100 $30.00 $0.30 Waterfowl 200 $72.00 $0.36 All feed 300 $102.00 $0.34 How', $this->page());
+
+    $this->save(PurchaseRecorder::class, [
+      'bought' => [
+        'item1' => ['name' => 'Bulb', 'number' => '2', 'cost' => '15.98', 'kind' => 'hatching'],
+        'item2' => ['name' => 'Straw', 'cost' => '8', 'kind' => 'bedding'],
+      ],
+    ]);
+    // Before the period, so it doesn't count.
+    $this->save(PurchaseRecorder::class, ['bought' => ['item1' => ['name' => 'Old', 'cost' => '99']]], 20);
+    $this->assertStringContainsString('What Cost Feed $102.00 Bedding $8.00 Incubation and brooding $15.98 All $125.98', $this->page());
+    // Feed that was bought isn't feed that was fed.
+    $this->assertStringContainsString('No feed in this period', $this->page());
+  }
+
+  /**
    * Test an empty farm, a wrong period, and what is on hold.
    */
   public function testPage(): void {
     foreach (['week', 'year', 'nonsense'] as $period) {
       $page = $this->page($period);
-      foreach (['No eggs in this period', 'No feed in this period', 'No birds are on record yet', 'No batch finished', 'No sale in this period'] as $text) {
+      foreach (['No eggs in this period', 'No feed in this period', 'No birds are on record yet', 'No batch finished', 'No sale in this period', 'No purchase in this period'] as $text) {
         $this->assertStringContainsString($text, $page);
       }
       $this->assertStringNotContainsString('On hold now', $page);
