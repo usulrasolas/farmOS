@@ -10,7 +10,7 @@
   font-family: "DuckDuckOS Fredoka";
   font-weight: 600 700;
   font-display: swap;
-  src: url("../fonts/fredoka-latin-600-normal.woff2") format("woff2");
+  src: url("../fonts/fredoka-latin-600-normal.woff2?v=da0ae82b") format("woff2");
 }
 
 :root {
@@ -149,7 +149,7 @@ body[data-toolbar-menu="open"] .toolbar-logo::after {
   display: block;
   margin-block-end: 1rem;
   padding-block-start: 104px;
-  background: url("../images/logo.svg") top center / 96px no-repeat;
+  background: url("../images/logo.svg?v=154416c3") top center / 96px no-repeat;
   color: var(--gin-color-title);
   font-size: 1.75rem;
   font-weight: 700;
@@ -160,7 +160,7 @@ body[data-toolbar-menu="open"] .toolbar-logo::after {
 .ddo-page h1.page-title {
   padding-block-end: 14px;
   background:
-    url("../images/river.svg") left bottom / 48px 10px repeat-x;
+    url("../images/river.svg?v=e25710b0") left bottom / 48px 10px repeat-x;
 }
 
 /*
@@ -191,12 +191,12 @@ html body .daily-round__status [class*="daily-round__line--"] {
 
 .daily-round__line--saved {
   --ddo-state: #1c6b3a;
-  --ddo-icon: url("../icons/webfoot.svg");
+  --ddo-icon: url("../icons/webfoot.svg?v=075008dd");
 }
 
 .daily-round__line--error {
   --ddo-state: #a61b1b;
-  --ddo-icon: url("../icons/alert.svg");
+  --ddo-icon: url("../icons/alert.svg?v=379eb47f");
 }
 
 /* A thicker edge and a tint, so that a refused entry stands out most. */
@@ -207,7 +207,7 @@ html body .daily-round__status .daily-round__line--error {
 
 .daily-round__line--waiting {
   --ddo-state: #8a5300;
-  --ddo-icon: url("../icons/waiting.svg");
+  --ddo-icon: url("../icons/waiting.svg?v=37838651");
 }
 
 html body .daily-round__status .daily-round__line--waiting {
@@ -216,7 +216,7 @@ html body .daily-round__status .daily-round__line--waiting {
 
 .daily-round__line--sending {
   --ddo-state: var(--gin-color-text);
-  --ddo-icon: url("../icons/sending.svg");
+  --ddo-icon: url("../icons/sending.svg?v=3e2b0e48");
 }
 
 /* A note that is neither: no icon and no box. */
@@ -266,4 +266,36 @@ html body .band-check__colors .button[aria-pressed="true"] {
 html body .daily-round__status .button {
   min-height: 3rem;
   margin-block: 0.25rem 0;
+}
+
+/*
+ * The logo and name come from settings and keep one address, so the side menu
+ * takes the logo from here, where the address changes with the file.
+ */
+.toolbar .toolbar-bar #toolbar-item-administration-tray .toolbar-logo img.toolbar-icon-home {
+  content: url("../images/logo.svg?v=154416c3");
+  width: 56px;
+}
+
+/* The flock icon beside each flock's name on the band check. */
+.daily-round__flock.band-check > summary > .required-mark {
+  display: inline-block;
+  height: 1.25rem;
+  vertical-align: top;
+}
+.daily-round__flock.band-check > summary > .required-mark::after {
+  content: none;
+}
+.daily-round__flock.band-check > summary > .required-mark::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline-start: 0.5rem;
+  vertical-align: top;
+  margin-block: -0.25rem;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
+  mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
 }

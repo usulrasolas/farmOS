@@ -13,9 +13,16 @@ Turn it off, which puts the previous name, logo and dark mode setting back:
 
 ## The logo is a placeholder
 
-A new logo is planned. Replace `images/logo.svg` and rebuild the cache
-(`drush cr`). The side menu, login page and browser tab all use that one file.
+A new logo is planned. Replace `images/logo.svg`, run
+`php scripts/stamp.php` and rebuild the cache (`drush cr`). The side menu,
+login page and browser tab all use that one file.
 The name "DuckDuckOS" is text in `css/theme.css`.
+
+## Changing an icon
+
+Run `php scripts/stamp.php` after changing anything in `icons/`, `images/` or
+`fonts/`. It puts the new content hash in each address in the stylesheets, so
+browsers fetch the file again.
 
 ## Licenses
 

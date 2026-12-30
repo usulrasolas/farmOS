@@ -27,6 +27,38 @@ class DuckDuckOsHooks {
   }
 
   /**
+   * Implements hook_page_attachments_alter().
+   *
+   * Gives the browser tab icon an address that changes with the logo.
+   */
+  #[Hook('page_attachments_alter')]
+  public function pageAttachmentsAlter(array &$attachments): void {
+    if (empty($attachments['#attached']['html_head_link'])) {
+      return;
+    }
+    foreach ($attachments['#attached']['html_head_link'] as &$link) {
+      if (($link[0]['rel'] ?? '') === 'icon' && str_ends_with($link[0]['href'], 'duckduckos/images/logo.svg')) {
+        $link[0]['href'] .= '?v=' . substr(md5_file(dirname(__DIR__, 2) . '/images/logo.svg'), 0, 8);
+        $link[0]['type'] = 'image/svg+xml';
+      }
+    }
+  }
+
+  /**
+   * Implements hook_library_info_alter().
+   *
+   * The version follows the stylesheets, so that a browser fetches them again
+   * when they change.
+   */
+  #[Hook('library_info_alter')]
+  public function libraryInfoAlter(array &$libraries, string $extension): void {
+    if ($extension === 'duckduckos') {
+      $css = dirname(__DIR__, 2) . '/css/';
+      $libraries['theme']['version'] = substr(md5(file_get_contents($css . 'theme.css') . file_get_contents($css . 'icons.css')), 0, 8);
+    }
+  }
+
+  /**
    * Implements hook_preprocess_HOOK() for html.
    */
   #[Hook('preprocess_html')]
