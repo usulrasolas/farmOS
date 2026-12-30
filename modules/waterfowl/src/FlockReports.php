@@ -7,7 +7,6 @@ namespace Drupal\farm_waterfowl;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
-use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_group\GroupMembershipInterface;
 use Drupal\log\Entity\LogInterface;
 
@@ -31,7 +30,7 @@ class FlockReports {
     protected FeedGroups $feedGroups,
     protected BirdRegister $register,
     protected EggBatches $eggBatches,
-    protected AssetLocationInterface $assetLocation,
+    protected Places $places,
   ) {}
 
   /**
@@ -195,7 +194,7 @@ class FlockReports {
       $timestamp = (int) $log->get('timestamp')->value;
       // The log took the bird out of its flock, so look just before it.
       $flock = $bird?->bundle() === 'group' ? $bird : ($bird ? $this->register->flock($bird, $timestamp - 1) ?? $this->register->flock($bird, $timestamp) : NULL);
-      $places = $flock ? $this->assetLocation->getLocation($flock, $timestamp) : [];
+      $places = $flock ? $this->places->of($flock, $timestamp) : [];
       $row = [
         'month' => date('Y-m', $timestamp),
         'flock' => (string) $flock?->label(),

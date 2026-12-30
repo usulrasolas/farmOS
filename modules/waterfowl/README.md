@@ -330,6 +330,9 @@ in the flock, and S the birds seen:
 - Not seen = E − S
 - Not on the list = S − E, such as a bird from another flock
 
+If most were seen, tick that all were, or enter only the bands you didn't see. S is
+then E without those.
+
 Each bird that wasn't seen stays on record, and stays on the list, until someone
 says what happened to it.
 
@@ -606,6 +609,25 @@ counted. Drakes count as birds, so compare a flock with itself over time.
 
 Losses add up by month, by the flock and place the birds were in, and by cause. A
 cause that nobody entered counts as not known.
+
+### One bird, pairs and money
+
+- **Look up a band** is a box on the dashboard (`/farm/waterfowl/band`). `red 5` finds
+  that bird, and `5` finds every bird with that number, also one that is gone. It
+  shows the age, the parents, the flock, the place, what is on hold and the last 20
+  logs.
+- **Pair results** (`/farm/waterfowl/pairs`) has a row for each flock inside another
+  one, with the eggs, fertility and hatch of a calendar year. Eggs count in the year
+  they were gathered, and a batch in the year it was set.
+- **Money by month** (`/farm/waterfowl/money`) adds up what was entered on Sales and
+  Purchases. The file has one line for each of them, for a spreadsheet. Only those who
+  may see sales and spending can open it.
+
+### On a phone
+
+Up to 48rem wide, the dashboard leaves out the map, the tables with tasks and the
+totals. It lists what is late or comes up within 14 days instead, and each line opens
+the form where that is done. The last link shows everything.
 
 ### A missing day is not a zero
 

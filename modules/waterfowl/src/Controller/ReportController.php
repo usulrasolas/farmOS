@@ -261,13 +261,13 @@ class ReportController extends ControllerBase {
     return $this->card('birds', $this->t('Birds'), [
       'table' => $rows ? $this->table([$this->t('Flock'), $this->t('On record'), $this->t('Average count')], $rows) : [],
       'empty' => $total ? [] : $this->text($this->t('No birds are on record yet. Add them on the <a href=":url">Birds</a> form.', [':url' => $this->form('birds')])),
-      'losses_where' => $this->lossTable($from, $now),
       'losses' => [
         'title' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Losses, @period', ['@period' => $period])],
         'table' => $this->table([], [
           [$this->t('Died'), $losses['died']],
           [$this->t('Missing'), $losses['missing']],
         ]),
+        'where' => $this->lossTable($from, $now),
       ],
       'open' => $open ? $this->text($this->formatPlural(
         $open,
@@ -340,6 +340,7 @@ class ReportController extends ControllerBase {
         [$this->t('Hatch of fertile'), HatchMath::percent($rates['of_fertile'])],
         [$this->t('Hatch of set'), HatchMath::percent($rates['of_set'])],
       ]),
+      'pairs' => ['#type' => 'link', '#title' => $this->t('Results of each pair'), '#url' => Url::fromRoute('farm_waterfowl.pairs')],
       'more' => $this->text($this->formatPlural(
         count($batches),
         '1 batch finished in this period. See <a href=":url">hatch results</a> by breed and flock.',
@@ -382,6 +383,7 @@ class ReportController extends ControllerBase {
     }
     $unpriced = array_sum(array_column($kinds, 'unpriced'));
     return $this->card('sales', $title, [
+      'months' => ['#type' => 'link', '#title' => $this->t('Money by month, and a file for tax time'), '#url' => Url::fromRoute('farm_waterfowl.money')],
       'table' => $this->table([$this->t('What'), $this->t('Number'), $this->t('Income')], $rows),
       'unpriced' => $unpriced ? $this->text($this->formatPlural($unpriced, '1 sale has no price, so the income may be higher.', '@count sales have no price, so the income may be higher.')) : [],
       'how' => $this->how([

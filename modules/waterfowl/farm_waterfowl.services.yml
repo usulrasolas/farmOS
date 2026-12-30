@@ -23,6 +23,9 @@ services:
   Drupal\farm_waterfowl\FlockReports: ~
   Drupal\farm_waterfowl\Reminders: ~
   Drupal\farm_waterfowl\PriceList: ~
+  Drupal\farm_waterfowl\BandLookup: ~
+  Drupal\farm_waterfowl\PairReport: ~
+  Drupal\farm_waterfowl\Ledger: ~
   Drupal\farm_waterfowl\Stock: ~
   Drupal\farm_waterfowl\WaitingList: ~
   Drupal\farm_waterfowl\EventSubscriber\MoneyQuerySubscriber:

@@ -36,6 +36,11 @@ class Reminders {
    */
   protected const int USUAL = 4;
 
+  /**
+   * How many days ahead the dashboard lists tasks.
+   */
+  protected const int AHEAD = 14;
+
   public function __construct(
     protected HatchReminders $hatchReminders,
     protected Sales $sales,
@@ -67,6 +72,52 @@ class Reminders {
       ...$this->eggDrops(),
       ...($on_round && (int) date('G', $now) >= 12 ? [] : $this->noEggs($now)),
     ];
+  }
+
+  /**
+   * List tasks that are late or come up in two weeks, for the dashboard.
+   *
+   * What the reminders already say isn't listed again. Each opens the form
+   * where it is done, or the log if no form is about it.
+   */
+  public function comingUp(): array {
+    $now = $this->time->getCurrentTime();
+    $storage = $this->entityTypeManager->getStorage('log');
+    $ids = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('status', 'pending')
+      ->condition('timestamp', (int) strtotime(HoldMath::addDays(Holds::day($now), self::AHEAD) . ' 23:59:59'), '<=')
+      ->sort('timestamp')
+      ->sort('id')
+      ->range(0, 100)
+      ->execute();
+    $lines = [];
+    foreach ($storage->loadMultiple($ids) as $log) {
+      $near = EggBatches::days($now, (int) $log->get('timestamp')->value) <= 1;
+      $forms = array_column($log->get('quick')->getValue(), 'value');
+      $url = NULL;
+      if (in_array($log->bundle(), ['incubation', Sales::TYPE], TRUE)) {
+        // These have a reminder from the day before.
+        if ($near) {
+          continue;
+        }
+        $batch = $log->get('asset')->target_id;
+        $url = match (TRUE) {
+          $log->bundle() === Sales::TYPE => $this->url('/quick/sales'),
+          $log->get('incubation_step')->value === 'band' => $this->url('/quick/birds'),
+          default => $this->url('/quick/incubation', ['fragment' => "batch-$batch"]),
+        };
+      }
+      elseif (in_array('daily_round', $forms, TRUE) && str_starts_with((string) $log->label(), self::SICK . ':')) {
+        continue;
+      }
+      $lines[] = [
+        '#type' => 'link',
+        '#title' => $this->t('@day: @task', ['@day' => Holds::format(Holds::day((int) $log->get('timestamp')->value)), '@task' => $log->label()]),
+        '#url' => $url ?? $log->toUrl(),
+      ];
+    }
+    return $lines;
   }
 
   /**

@@ -41,3 +41,60 @@
   font-weight: 700;
   list-style: none;
 }
+
+.waterfowl-links > :is(.waterfowl-band, .waterfowl-links__tasks, .waterfowl-links__everything) {
+  grid-column: 1 / -1;
+}
+
+.waterfowl-band > div {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 30rem;
+}
+
+.waterfowl-band label {
+  display: block;
+  font-weight: 700;
+}
+
+/* Text under 16px makes an iPhone zoom in when the box is tapped. */
+.waterfowl-band input {
+  flex: 1;
+  min-width: 0;
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+.waterfowl-band .button {
+  min-height: 3rem;
+  margin: 0;
+}
+
+.waterfowl-links__tasks h3 {
+  margin-block: 0.5rem 0;
+}
+
+.waterfowl-links .waterfowl-links__tasks .waterfowl-links__reminders li {
+  font-weight: 400;
+}
+
+/* Only a phone goes without the wide parts, and one tap brings them back. */
+.waterfowl-links__tasks,
+.waterfowl-links__everything {
+  display: none;
+}
+
+@media (max-width: 48rem) {
+  .waterfowl-links__tasks,
+  .waterfowl-links__everything:not(:target) {
+    display: block;
+  }
+
+  .waterfowl-links__everything {
+    padding-block: 0.75rem;
+  }
+
+  .layout:has(.waterfowl-links__everything):not(:has(.waterfowl-links__everything:target)) .dashboard-pane:not(:has(.waterfowl-links)) {
+    display: none;
+  }
+}

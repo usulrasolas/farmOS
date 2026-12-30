@@ -11,6 +11,7 @@ use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
+use Drupal\farm_waterfowl\Controller\OverviewController;
 use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -68,6 +69,9 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       '#attached' => ['library' => ['farm_waterfowl/links']],
     ];
     $build += $this->reminderLists($this->reminders->build(FALSE), 'waterfowl-links__reminders');
+    if (Url::fromRoute('farm_waterfowl.band')->access()) {
+      $build['band'] = OverviewController::bandForm();
+    }
     // The reminders change with the day, also when nothing is saved.
     $cache = (new CacheableMetadata())->setCacheMaxAge(0);
     // A quick form that was turned off has no route.
@@ -86,6 +90,20 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
         ];
       }
     }
+    // A phone shows these instead of the tables with tasks, the map and the
+    // totals, which the last link brings back.
+    if ($tasks = $this->reminders->comingUp()) {
+      $build['tasks'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['waterfowl-links__tasks']],
+        'title' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Late and coming up')],
+      ] + $this->reminderLists($tasks, 'waterfowl-links__reminders');
+    }
+    $build['everything'] = [
+      '#type' => 'inline_template',
+      '#template' => '<a id="everything" class="waterfowl-links__everything" href="#everything">{{ text }}</a>',
+      '#context' => ['text' => $this->t('Show the map, all tasks and the totals too')],
+    ];
     $cache->applyTo($build);
     return $build;
   }

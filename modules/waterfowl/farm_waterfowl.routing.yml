@@ -96,6 +96,40 @@ farm_waterfowl.reports:
   requirements:
     _permission: 'access asset collection,access log collection'
 
+farm_waterfowl.band:
+  path: '/farm/waterfowl/band'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\OverviewController::band'
+    _title: 'Look up a band'
+  requirements:
+    _permission: 'access asset collection,access log collection'
+
+farm_waterfowl.pairs:
+  path: '/farm/waterfowl/pairs'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\OverviewController::pairs'
+    _title: 'Pair results'
+  requirements:
+    _permission: 'access asset collection,access log collection'
+
+farm_waterfowl.money:
+  path: '/farm/waterfowl/money'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\OverviewController::money'
+    _title: 'Money by month'
+  requirements:
+    _permission: 'access log collection,see waterfowl money'
+
+farm_waterfowl.money_csv:
+  path: '/farm/waterfowl/money/{year}'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\OverviewController::csv'
+  requirements:
+    _permission: 'access log collection,see waterfowl money'
+    year: '20\d\d'
+  options:
+    no_cache: TRUE
+
 farm_waterfowl.settings:
   path: '/farm/settings/waterfowl'
   defaults:
