@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\farm_waterfowl\Kernel;
 
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Render\Element;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Form\QuickForm;
 use Drupal\farm_waterfowl\FeedGroups;
@@ -286,8 +287,11 @@ class FeedTest extends WaterfowlTestBase {
     $this->assertTrue($group['more']['#open']);
     $this->assertFalse($form['feed'][$calls]['more']['#open']);
 
+    // Without a group the card stays, and says where to add one.
     $this->setFeedGroups([]);
-    $this->assertArrayNotHasKey('feed', $build());
+    $feed = $build()['feed'];
+    $this->assertSame(['empty'], Element::children($feed));
+    $this->assertStringContainsString('/farm/settings/waterfowl', (string) $feed['empty']['#markup']);
   }
 
   /**

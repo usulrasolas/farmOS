@@ -253,11 +253,7 @@ class Incubation extends QuickFormBase {
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
     ];
     if (!$flocks) {
-      $card['empty'] = [
-        '#markup' => $this->t('There are no flocks yet. <a href=":url">Add a group asset</a> for each flock, and it will show here.', [
-          ':url' => Url::fromRoute('entity.asset.add_page')->toString(),
-        ]),
-      ];
+      $card['empty'] = $this->noFlocks('incubation');
       return $card;
     }
     $breeds = array_keys($this->breeds->load());

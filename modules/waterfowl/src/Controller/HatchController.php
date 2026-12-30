@@ -6,6 +6,7 @@ namespace Drupal\farm_waterfowl\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
 use Drupal\farm_waterfowl\EggBatches;
 use Drupal\farm_waterfowl\HatchMath;
 
@@ -32,7 +33,9 @@ class HatchController extends ControllerBase {
     $batches = $this->eggBatches->finished();
     if (!$batches) {
       $build['empty'] = [
-        '#markup' => '<p>' . $this->t('No hatch has been recorded yet.') . '</p>',
+        '#markup' => '<p>' . $this->t('No hatch has been recorded yet. Set eggs and enter the hatch on the <a href=":url">Incubation</a> form, and the rates will show here.', [
+          ':url' => Url::fromUserInput('/quick/incubation')->toString(),
+        ]) . '</p>',
       ];
       return $build;
     }

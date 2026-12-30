@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\InvalidRoundException;
  */
 trait PhoneFormTrait {
 
+  use HintTrait;
   use NumberFieldTrait;
 
   /**

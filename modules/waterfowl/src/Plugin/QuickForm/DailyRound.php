@@ -22,6 +22,7 @@ use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\Sales;
+use Drupal\farm_waterfowl\Traits\HintTrait;
 use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
 
 /**
@@ -43,6 +44,7 @@ use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
 )]
 class DailyRound extends QuickFormBase {
 
+  use HintTrait;
   use NumberFieldTrait;
 
   public function __construct(
@@ -75,11 +77,7 @@ class DailyRound extends QuickFormBase {
 
     $flocks = $this->flockList->load();
     if (!$flocks) {
-      $form['empty'] = [
-        '#markup' => $this->t('There are no flocks yet. <a href=":url">Add a group asset</a> for each flock, and it will show here.', [
-          ':url' => Url::fromRoute('entity.asset.add_page')->toString(),
-        ]),
-      ];
+      $form['empty'] = $this->noFlocks('daily_round');
       $form['actions']['submit'] = ['#type' => 'submit', '#value' => $this->t('Save'), '#access' => FALSE];
       return $form;
     }
@@ -124,6 +122,14 @@ class DailyRound extends QuickFormBase {
         ];
       }
     }
+    elseif ($this->currentUser->hasPermission('create input log')) {
+      $form['feed'] = [
+        '#type' => 'fieldset',
+        '#title' => $this->t('Feed'),
+        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed']],
+        'empty' => $this->noFeedGroups(),
+      ];
+    }
     $form['flocks'] = ['#tree' => TRUE];
     foreach ($flocks as ['flock' => $flock, 'members' => $members]) {
       $form['flocks'][$flock->id()] = $this->flockCard($flock, $members);
@@ -150,6 +156,16 @@ class DailyRound extends QuickFormBase {
       'loginUrl' => Url::fromRoute('user.login', [], ['query' => ['destination' => '/quick/daily_round']])->toString(),
     ];
     return $form;
+  }
+
+  /**
+   * Say why there are no feed boxes.
+   */
+  protected function noFeedGroups(): array {
+    $settings = Url::fromRoute('farm_waterfowl.settings', [], ['query' => ['destination' => '/quick/daily_round']]);
+    return $this->hint($settings->access($this->currentUser)
+      ? $this->t('To record feed, first <a href=":url">say which flocks eat together</a>.', [':url' => $settings->toString()])
+      : $this->t('To record feed, somebody who manages the settings has to say which flocks eat together.'));
   }
 
   /**

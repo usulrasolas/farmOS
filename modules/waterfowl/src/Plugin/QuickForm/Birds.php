@@ -66,11 +66,7 @@ class Birds extends QuickFormBase {
     $now = $this->time->getCurrentTime();
     $flocks = $this->flockOptions($this->flockList->load());
     if (!$flocks) {
-      $form['empty'] = [
-        '#markup' => $this->t('There are no flocks yet. <a href=":url">Add a group asset</a> for each flock, and it will show here.', [
-          ':url' => Url::fromRoute('entity.asset.add_page')->toString(),
-        ]),
-      ];
+      $form['empty'] = $this->noFlocks('birds');
       $form['actions']['submit']['#access'] = FALSE;
       return $form;
     }
@@ -184,11 +180,15 @@ class Birds extends QuickFormBase {
    * Build the card for banded birds that left or moved.
    */
   protected function changeCard(array $flocks): array {
-    return [
+    $card = [
       '#type' => 'details',
       '#title' => $this->t('Died, sold, missing or moved'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
-      '#access' => (bool) $this->register->banded() || $this->register->banded(TRUE),
+    ];
+    if (!$this->register->banded() && !$this->register->banded(TRUE)) {
+      return $card + ['empty' => $this->hint($this->t('No banded birds are on record yet. Add them below first. Young without bands get a card of their own after a hatch.'))];
+    }
+    return $card + [
       'bands' => $this->colorAndBands($this->t('Band numbers'), ['change'], FALSE),
       'what' => [
         '#type' => 'radios',
