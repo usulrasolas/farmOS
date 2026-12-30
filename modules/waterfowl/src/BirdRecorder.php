@@ -617,11 +617,11 @@ class BirdRecorder extends RecorderBase {
         'units' => Sales::CURRENCY,
       ]);
     }
+    $promise = $sale['promise'] ?? NULL;
     $notes = array_filter([
       $sale['note'] ?? '',
-      ($sale['held'] ?? []) ? "Sold on hold: {$sale['why']}\n\nOn hold: " . implode('; ', array_map(fn ($line) => Html::decodeEntities((string) $line), $sale['held'])) : '',
+      ($sale['held'] ?? []) ? ($promise === NULL ? 'Sold' : 'Promised') . " on hold: {$sale['why']}\n\nOn hold: " . implode('; ', array_map(fn ($line) => Html::decodeEntities((string) $line), $sale['held'])) : '',
     ], fn (string $note) => $note !== '');
-    $promise = $sale['promise'] ?? NULL;
     $values += [
       'type' => Sales::TYPE,
       'name' => $this->trimString($name . ($buyer === '' ? '' : " to $buyer") . ($price === NULL ? '' : ", \$$price"), 255),

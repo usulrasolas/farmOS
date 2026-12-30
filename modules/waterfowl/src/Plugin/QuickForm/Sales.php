@@ -15,7 +15,6 @@ use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FlockList;
-use Drupal\farm_waterfowl\HoldMath;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales as SaleReader;
@@ -72,14 +71,12 @@ class Sales extends QuickFormBase {
 
     // Holds that are over still matter for the eggs that were laid in them.
     $held = [];
-    foreach ($this->holds->treatments() as $treatment) {
-      $until = HoldMath::later($treatment['eggs_until'], $treatment['birds_until']);
-      if (HoldMath::overlaps($this->sales->oldest($today), $today, $treatment['start'], $until)) {
-        array_push($held, ...$this->holds->describe($treatment));
-      }
+    foreach ($this->sales->eggHolds($this->sales->oldest($today), $today, NULL) as $line) {
+      $held[] = $this->t('Don’t sell @eggs', ['@eggs' => $line]);
     }
-    foreach ($this->sales->eggHolds($this->sales->oldest($today), HoldMath::addDays($today, -1), NULL) as $line) {
-      $held[] = $this->t('On hold: @eggs', ['@eggs' => $line]);
+    $open = (bool) $held;
+    foreach ($this->holds->current() as $treatment) {
+      array_push($held, ...$this->holds->describe($treatment, FALSE));
     }
     $form['holds'] = [
       '#theme' => 'item_list',
@@ -115,7 +112,7 @@ class Sales extends QuickFormBase {
       'laid' => [
         '#type' => 'details',
         '#title' => $this->t('Which flock, or when they were laid'),
-        '#open' => (bool) $held,
+        '#open' => $open,
       ] + $this->laidFields(['sale', 'eggs'], $flocks),
     ];
 

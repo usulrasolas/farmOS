@@ -355,14 +355,19 @@ class Holds {
   /**
    * Say what may not be sold because of a treatment, today or later.
    *
+   * @param array $treatment
+   *   What read() returns.
+   * @param bool $eggs
+   *   Whether to say it about eggs too, and not only about birds.
+   *
    * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
    *   At most one line about eggs, and one about birds.
    */
-  public function describe(array $treatment): array {
+  public function describe(array $treatment, bool $eggs = TRUE): array {
     $today = self::day($this->time->getCurrentTime());
     $lines = [];
     $flocks = [];
-    foreach ($this->flocks($treatment) as ['flock' => $flock, 'until' => $until]) {
+    foreach ($eggs ? $this->flocks($treatment) : [] as ['flock' => $flock, 'until' => $until]) {
       if ($until === NULL || $until >= $today) {
         $flocks[$flock->id()] = (string) $flock->label();
       }
