@@ -56,6 +56,11 @@ class RoundRecorder extends RecorderBase {
   ];
 
   /**
+   * Quantity label of the estimated bird count.
+   */
+  public const string COUNT = 'Estimated birds';
+
+  /**
    * Kinds of problem.
    */
   public const array PROBLEMS = ['died', 'sick', 'other'];
@@ -135,7 +140,7 @@ class RoundRecorder extends RecorderBase {
         $eggs[$grade] = $this->number($values[$grade] ?? NULL, (string) $flock->label(), $label);
       }
       $eggs = array_filter($eggs, fn (?int $number) => $number !== NULL);
-      $count = $this->number($values['count'] ?? NULL, (string) $flock->label(), 'Estimated birds');
+      $count = $this->number($values['count'] ?? NULL, (string) $flock->label(), self::COUNT);
       $problem = $this->problem($values['problem'] ?? NULL, $flock);
       if ($eggs || $count !== NULL || $problem) {
         $entries[] = [
@@ -268,7 +273,7 @@ class RoundRecorder extends RecorderBase {
     // The count is an estimate. It has no inventory adjustment, because the
     // records of the banded birds are what the farm goes by.
     if ($count !== NULL) {
-      $logs[] = $this->saveLog('observation', "Estimated count: {$flock->label()}, about $count", [$flock], $timestamp, [$this->countQuantity('Estimated birds', $count, 'birds')]);
+      $logs[] = $this->saveLog('observation', "Estimated count: {$flock->label()}, about $count", [$flock], $timestamp, [$this->countQuantity(self::COUNT, $count, 'birds')]);
     }
 
     // A problem is left pending, so that it stays on the list of open tasks.

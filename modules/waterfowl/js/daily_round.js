@@ -2,7 +2,7 @@
  * @file
  * Sends a form in the background and keeps it until it is saved.
  *
- * The daily round and the incubation form use this. Each has its own storage.
+ * All the forms of this module use this. Each has its own storage.
  *
  * Pressing Save first writes the round to this phone's storage, and only then
  * sends it. The round is deleted from the phone only when the server answers
@@ -57,7 +57,7 @@
     const noticeKey = `${store}.notice`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set)\[/.test(input.name));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|change|fate|young|add|checks)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;

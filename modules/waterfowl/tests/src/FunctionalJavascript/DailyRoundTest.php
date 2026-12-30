@@ -257,7 +257,14 @@ class DailyRoundTest extends FarmWebDriverTestBase {
   public function testLoggedOut(): void {
     $driver = $this->getSession()->getDriver();
     assert($driver instanceof DrupalSelenium2Driver);
-    $driver->getWebDriverSession()->deleteAllCookies();
+    // Only the login, because another cookie tells the server which test site
+    // to use.
+    $session = $driver->getWebDriverSession();
+    foreach ($session->getAllCookies() as $cookie) {
+      if (str_contains($cookie['name'], 'SESS')) {
+        $session->deleteCookie($cookie['name']);
+      }
+    }
     $this->saveEggs('12');
     $this->waitForStatus('1 round is kept on this phone');
     $this->assertSession()->linkExists('Log in to send it');

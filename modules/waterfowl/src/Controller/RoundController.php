@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
@@ -20,6 +21,7 @@ class RoundController extends ControllerBase {
   public function __construct(
     protected RoundRecorder $recorder,
     protected IncubationRecorder $incubationRecorder,
+    protected BirdRecorder $birdRecorder,
   ) {}
 
   /**
@@ -34,6 +36,13 @@ class RoundController extends ControllerBase {
    */
   public function saveIncubation(Request $request): JsonResponse {
     return $this->receive($request, $this->incubationRecorder->record(...));
+  }
+
+  /**
+   * Save the birds entry or the band check in the request body.
+   */
+  public function saveBirds(Request $request): JsonResponse {
+    return $this->receive($request, $this->birdRecorder->record(...));
   }
 
   /**

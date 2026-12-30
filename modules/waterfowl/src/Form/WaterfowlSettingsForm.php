@@ -13,7 +13,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 
 /**
- * Settings for the daily round and for incubation.
+ * Settings for the daily round, incubation and banding.
  */
 class WaterfowlSettingsForm extends ConfigFormBase {
 
@@ -123,6 +123,23 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       '#default_value' => array_intersect($this->config('farm_waterfowl.settings')->get('incubators') ?? [], array_keys($this->locations())),
     ];
     $form['incubators']['#access'] = (bool) $form['incubators']['#options'];
+    $numbers = [
+      'band_weeks' => [$this->t('First reminder to band, in weeks after the hatch'), 1],
+      'band_again_days' => [$this->t('Remind again after “Not yet”, in days'), 1],
+      'count_error' => [$this->t('Birds that a daily count is usually off by'), 0],
+    ];
+    foreach ($numbers as $key => [$title, $min]) {
+      $form[$key] = [
+        '#type' => 'number',
+        '#title' => $title,
+        '#default_value' => $this->config('farm_waterfowl.settings')->get($key),
+        '#min' => $min,
+        '#max' => 60,
+        '#required' => TRUE,
+      ];
+    }
+    $form['band_weeks']['#description'] = $this->t('Applies to eggs that hatch from then on.');
+    $form['count_error']['#description'] = $this->t('The larger this is, the more the daily counts must differ from the records before a band check is suggested.');
     return parent::buildForm($form, $form_state);
   }
 
@@ -229,6 +246,9 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       ->set('feed_groups', array_values($this->submittedGroups($form_state)))
       ->set('breeds', array_values($this->submittedBreeds($form_state)))
       ->set('incubators', array_map(intval(...), array_values(array_filter($form_state->getValue('incubators') ?: []))))
+      ->set('band_weeks', (int) $form_state->getValue('band_weeks'))
+      ->set('band_again_days', (int) $form_state->getValue('band_again_days'))
+      ->set('count_error', (int) $form_state->getValue('count_error'))
       ->save();
     parent::submitForm($form, $form_state);
   }

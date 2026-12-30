@@ -1,0 +1,768 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\asset\Entity\Asset;
+use Drupal\asset\Entity\AssetInterface;
+use Drupal\log\Entity\LogInterface;
+use Drupal\quantity\Entity\QuantityInterface;
+
+/**
+ * Saves banding, band checks, and birds that died, were sold or moved.
+ *
+ * An entry looks like this, where every part can be left out:
+ * @code
+ * [
+ *   'id' => 'a UUID that is new for each entry',
+ *   'timestamp' => 1767052800,
+ *   'checks' => [
+ *     (flock asset ID) => [
+ *       'seen' => [(animal asset ID) => '1'],
+ *       'other' => '17, red 20',
+ *       'unbanded' => '6',
+ *     ],
+ *   ],
+ *   'fate' => [(animal asset ID) => 'died'],
+ *   'change' => [
+ *     'what' => 'moved',
+ *     'bands' => '17, 20 to 23',
+ *     'flock' => (group asset ID),
+ *     'date' => '2027-03-08',
+ *     'note' => 'By the pond',
+ *   ],
+ *   'young' => [
+ *     (animal asset ID) => [
+ *       'bands' => '101 to 112',
+ *       'sex' => 'F',
+ *       'flock' => (group asset ID),
+ *       'died' => '1',
+ *       'sold' => '4',
+ *       'to' => 'brooder, outside or outside:(group asset ID)',
+ *       'number' => '10',
+ *       'answer' => 'later or never',
+ *       'date' => '2027-03-08',
+ *     ],
+ *   ],
+ *   'add' => [
+ *     'bands' => '1 to 30',
+ *     'breed' => 'Runner',
+ *     'other' => 'a breed that is not in the settings',
+ *     'sex' => 'F',
+ *     'flock' => (group asset ID),
+ *   ],
+ * ]
+ * @endcode
+ */
+class BirdRecorder extends RecorderBase {
+
+  /**
+   * What can happen to a bird that leaves, and how it is written in a log.
+   */
+  public const array FATES = ['died' => 'Died', 'sold' => 'Sold', 'missing' => 'Missing'];
+
+  public function __construct(
+    Connection $database,
+    EntityTypeManagerInterface $entity_type_manager,
+    AccountInterface $current_user,
+    TimeInterface $time,
+    protected BirdRegister $register,
+  ) {
+    parent::__construct($database, $entity_type_manager, $current_user, $time);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getQuickId(): string {
+    return 'birds';
+  }
+
+  /**
+   * Save an entry.
+   *
+   * As with incubation, the entry is checked after its ID is claimed, because
+   * saving it changes what can be entered next.
+   *
+   * @return \Drupal\log\Entity\LogInterface[]
+   *   What was done. Empty if this entry was already saved.
+   *
+   * @throws \Drupal\farm_waterfowl\InvalidRoundException
+   */
+  public function record(array $entry): array {
+    return $this->saveOnce($this->checkId($entry), function () use ($entry) {
+      $valid = $this->validate($entry);
+      $logs = [];
+      // A check shows what was there before anything else changed.
+      foreach ($valid['checks'] as $check) {
+        $logs[] = $this->saveCheck($check);
+      }
+      foreach ($valid['changes'] as $change) {
+        $logs[] = $this->saveChange($change);
+      }
+      foreach ($valid['young'] as $young) {
+        array_push($logs, ...$this->saveYoung($young));
+      }
+      if ($valid['add']) {
+        $logs[] = $this->saveBirds($valid['add']);
+      }
+      return $logs;
+    });
+  }
+
+  /**
+   * Check an entry and drop everything that was left blank.
+   *
+   * @return array
+   *   An array with the lists checks, changes and young, and "add", which may
+   *   be NULL.
+   *
+   * @throws \Drupal\farm_waterfowl\InvalidRoundException
+   */
+  public function validate(array $entry): array {
+    $now = $this->checkTime($entry);
+    $part = fn (string $key): array => is_array($entry[$key] ?? NULL) ? $entry[$key] : [];
+    $filled = fn (mixed $values): array => array_filter(is_array($values) ? $values : [], $this->isFilled(...));
+    $banded = $this->register->banded();
+
+    $checks = [];
+    foreach ($part('checks') as $id => $values) {
+      $values = is_array($values) ? $values : [];
+      $values['seen'] = $filled($values['seen'] ?? NULL) ?: NULL;
+      if ($values = $filled($values)) {
+        $checks[] = $this->validateCheck($id, $values, $banded, $now);
+      }
+    }
+
+    // Bird ID => what it is entered as, to refuse two answers for one bird.
+    $entered = [];
+    $changes = [];
+    $fates = [];
+    foreach ($filled($part('fate')) as $id => $fate) {
+      if (!is_string($fate) || !isset(self::FATES[$fate])) {
+        $this->refuse($this->t('What happened to one of the birds could not be read.'));
+      }
+      $bird = $this->entityTypeManager->getStorage('asset')->load($id);
+      if (!$bird instanceof AssetInterface || $bird->bundle() !== 'animal' || $bird->get('archived')->value) {
+        $this->refuse($this->t('One of these birds is no longer on record. Reload the page.'));
+      }
+      $fates[$fate][$id] = $bird;
+    }
+    foreach ($fates as $fate => $birds) {
+      $changes[] = $this->checkChange($birds, $fate, NULL, $now, '', $entered, $now);
+    }
+    if ($change = $filled($part('change'))) {
+      $changes[] = $this->validateChange($change, $banded, $entered, $now);
+    }
+
+    // The keys of the new bands, to refuse one that is entered twice.
+    $new = [];
+    $young = [];
+    foreach ($part('young') as $id => $values) {
+      if ($values = $filled($values)) {
+        $young[] = $this->validateYoung($id, $values, $banded, $new, $now);
+      }
+    }
+    $add = $filled($part('add'));
+    if ($add) {
+      $add = $this->validateAdd($add, $banded, $new, $now);
+    }
+
+    if (!$checks && !$changes && !$young && !$add) {
+      $this->refuse($this->t('Nothing was entered.'));
+    }
+    return ['checks' => $checks, 'changes' => $changes, 'young' => $young, 'add' => $add ?: NULL];
+  }
+
+  /**
+   * Read a list of bands.
+   *
+   * @return string[]
+   *   The bands, keyed by BandList::key().
+   */
+  protected function bands(mixed $text, bool $unique = FALSE): array {
+    if (!is_string($text)) {
+      $this->refuse($this->t('The band numbers could not be read.'));
+    }
+    try {
+      $list = BandList::parse($text);
+    }
+    catch (\RangeException $e) {
+      $this->refuse($e->getMessage() === ''
+        ? $this->t('That is more than @max bands at once. Check the numbers, or enter them in parts.', ['@max' => BandList::MAX])
+        : $this->t('“@run” goes down. Enter the lowest band first.', ['@run' => $e->getMessage()]));
+    }
+    $bands = [];
+    foreach ($list as $band) {
+      if (mb_strlen($band) > BandList::MAX_LENGTH) {
+        $this->refuse($this->t('“@band…” is too long for a band. Put a comma or a new line between bands.', ['@band' => mb_substr($band, 0, 20)]));
+      }
+      $key = BandList::key($band);
+      if ($unique && isset($bands[$key])) {
+        $this->refuse($this->t('Band @band is entered twice.', ['@band' => $band]));
+      }
+      $bands[$key] = $band;
+    }
+    if (!$bands) {
+      $this->refuse($this->t('Enter the band numbers.'));
+    }
+    return $bands;
+  }
+
+  /**
+   * Read the bands of birds that are not on record yet.
+   */
+  protected function newBands(mixed $text, array $banded, array &$new): array {
+    $bands = $this->bands($text, TRUE);
+    if ($used = array_intersect_key($banded, $bands)) {
+      $this->refuse($this->t('Already on record: @birds.', [
+        '@birds' => $this->listed(array_map(fn (AssetInterface $bird) => (string) $bird->label(), $used)),
+      ]));
+    }
+    if ($twice = array_intersect_key($bands, $new)) {
+      $this->refuse($this->t('Band @band is entered twice.', ['@band' => reset($twice)]));
+    }
+    $new += $bands;
+    return array_values($bands);
+  }
+
+  /**
+   * List some names, but not all of them if there are many.
+   */
+  protected function listed(array $names, int $max = 10): string {
+    $names = array_values($names);
+    $more = count($names) - $max;
+    return implode(', ', array_slice($names, 0, $max)) . ($more > 0 ? " and $more more" : '');
+  }
+
+  /**
+   * Get the bands of some birds.
+   *
+   * @return string[]
+   *   The bands.
+   */
+  protected function bandsOf(array $birds): array {
+    return array_values(array_map(fn (AssetInterface $bird) => BirdRegister::band($bird) ?? (string) $bird->label(), $birds));
+  }
+
+  /**
+   * Load a flock that was chosen.
+   */
+  protected function flock(mixed $id): AssetInterface {
+    $flock = is_scalar($id) ? $this->entityTypeManager->getStorage('asset')->load($id) : NULL;
+    if (!$flock instanceof AssetInterface || $flock->bundle() !== 'group' || $flock->get('archived')->value || !$flock->access('view', $this->currentUser)) {
+      $this->refuse($this->t('That flock no longer exists, or you may not see it.'));
+    }
+    return $flock;
+  }
+
+  /**
+   * Read the sex, or NULL if it isn't known.
+   */
+  protected function sex(mixed $sex): ?string {
+    if ($sex !== NULL && !in_array($sex, ['F', 'M'], TRUE)) {
+      $this->refuse($this->t('The sex could not be read.'));
+    }
+    return $sex;
+  }
+
+  /**
+   * Check a band check of one flock.
+   */
+  protected function validateCheck(int|string $id, array $values, array $banded, int $now): array {
+    $flock = $this->flock($id);
+    $name = (string) $flock->label();
+    $expected = [];
+    foreach ($this->register->members($flock, $now, $now) as $animal) {
+      if (BirdRegister::band($animal) !== NULL) {
+        $expected[$animal->id()] = $animal;
+      }
+    }
+
+    $seen = [];
+    foreach (array_keys($values['seen'] ?? []) as $bird_id) {
+      $bird = $this->entityTypeManager->getStorage('asset')->load($bird_id);
+      if (!$bird instanceof AssetInterface || $bird->bundle() !== 'animal' || !$bird->access('view', $this->currentUser)) {
+        $this->refuse($this->t('One of the birds ticked for @flock no longer exists.', ['@flock' => $name]));
+      }
+      $seen[$bird->id()] = $bird;
+    }
+    $unknown = [];
+    if (isset($values['other'])) {
+      $gone = $this->register->banded(TRUE);
+      foreach ($this->bands($values['other']) as $key => $band) {
+        if ($bird = $banded[$key] ?? $gone[$key] ?? NULL) {
+          $seen[$bird->id()] = $bird;
+        }
+        else {
+          $unknown[] = $band;
+        }
+      }
+    }
+    if ($expected && !$seen && !$unknown) {
+      $this->refuse($this->t('Tick the birds you saw in @flock.', ['@flock' => $name]));
+    }
+    return [
+      'flock' => $flock,
+      'expected' => $expected,
+      'seen' => $seen,
+      'unknown' => $unknown,
+      'unbanded' => $this->number($values['unbanded'] ?? NULL, $name, 'Birds without bands'),
+      'timestamp' => $now,
+    ];
+  }
+
+  /**
+   * Save a band check.
+   *
+   * With E the birds on record and S the birds seen, the birds present are
+   * E ∩ S, those not seen are E − S, and those not on the list are S − E. This
+   * changes no bird. The log names the birds seen, so that it also shows when a
+   * bird was last seen.
+   */
+  protected function saveCheck(array $check): LogInterface {
+    ['flock' => $flock, 'expected' => $expected, 'seen' => $seen, 'unknown' => $unknown, 'timestamp' => $timestamp] = $check;
+    $present = array_intersect_key($expected, $seen);
+    $missing = array_diff_key($expected, $seen);
+    $strays = array_diff_key($seen, $expected);
+    $extra = count($strays) + count($unknown);
+
+    $notes = [];
+    if ($missing) {
+      $bands = $this->bandsOf($missing);
+      natcasesort($bands);
+      $notes[] = 'Not seen: ' . implode(', ', $bands);
+    }
+    foreach ($strays as $bird) {
+      $where = $bird->get('archived')->value ? 'no longer on record' : 'on record in ' . ($this->register->flock($bird, $timestamp)?->label() ?? 'no flock');
+      $notes[] = "Not on the list: {$bird->label()}, $where";
+    }
+    if ($unknown) {
+      $notes[] = 'Not on record at all: ' . implode(', ', $unknown);
+    }
+
+    $quantities = [
+      $this->countQuantity('Banded birds seen', count($present), 'birds'),
+      $this->countQuantity('Banded birds not seen', count($missing), 'birds'),
+      $this->countQuantity('Not on the list', $extra, 'birds'),
+    ];
+    if ($check['unbanded'] !== NULL) {
+      $quantities[] = $this->countQuantity('Birds without bands', $check['unbanded'], 'birds');
+    }
+    return $this->saveLog(
+      "Band check: {$flock->label()}, " . count($present) . ' of ' . count($expected) . ' seen' . ($extra ? ", $extra not on the list" : ''),
+      [$flock, ...array_values($seen)],
+      $timestamp,
+      [
+        'quick' => [BirdRegister::CHECK],
+        'quantity' => $quantities,
+        'notes' => ['value' => implode("\n\n", $notes), 'format' => 'default'],
+      ],
+    );
+  }
+
+  /**
+   * Check what happened to birds that are entered by band.
+   */
+  protected function validateChange(array $values, array $banded, array &$entered, int $now): array {
+    $what = $values['what'] ?? NULL;
+    if ($what === NULL) {
+      $this->refuse($this->t('Choose what happened to the birds.'));
+    }
+    if (!is_string($what) || ($what !== 'moved' && !isset(self::FATES[$what]))) {
+      $this->refuse($this->t('What happened to one of the birds could not be read.'));
+    }
+    if ($what === 'moved' && !isset($values['flock'])) {
+      $this->refuse($this->t('Choose the flock that the birds moved to.'));
+    }
+    // Only a bird that comes back can be one that left before.
+    $known = $banded + ($what === 'moved' ? $this->register->banded(TRUE) : []);
+    $bands = $this->bands($values['bands'] ?? '');
+    if ($unknown = array_diff_key($bands, $known)) {
+      $this->refuse($this->t('Not on record: @bands.', ['@bands' => $this->listed($unknown)]));
+    }
+    $birds = [];
+    foreach (array_intersect_key($known, $bands) as $bird) {
+      $birds[$bird->id()] = $bird;
+    }
+    $note = is_string($values['note'] ?? '') ? trim($values['note'] ?? '') : '';
+    $timestamp = $this->date($values['date'] ?? NULL, $now, 'these birds');
+    return $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now);
+  }
+
+  /**
+   * Check that some birds can be changed.
+   */
+  protected function checkChange(array $birds, string $what, ?AssetInterface $flock, int $timestamp, string $note, array &$entered, int $now): array {
+    foreach ($birds as $id => $bird) {
+      if (!$bird->access('update', $this->currentUser)) {
+        $this->refuse($this->t('You may not change @bird.', ['@bird' => $bird->label()]));
+      }
+      if (isset($entered[$id])) {
+        $this->refuse($this->t('@bird is entered twice.', ['@bird' => $bird->label()]));
+      }
+      $entered[$id] = $what;
+      $timestamp = $this->afterLastMove($bird, $timestamp, $now);
+    }
+    return ['birds' => $birds, 'what' => $what, 'flock' => $flock, 'timestamp' => $timestamp, 'note' => $note];
+  }
+
+  /**
+   * Make sure that a change comes after the animal's last change of flock.
+   *
+   * Otherwise the animal would stay where that last change put it. An earlier
+   * day that was chosen is refused. The time of entry can only be earlier when
+   * the clocks of two devices differ, so that is corrected.
+   */
+  protected function afterLastMove(AssetInterface $animal, int $timestamp, int $now): int {
+    $last = $this->lastMove($animal);
+    if ($timestamp >= $last) {
+      return $timestamp;
+    }
+    if ($timestamp !== $now) {
+      $this->refuse($this->t('That date is before @animal was put where it is now.', ['@animal' => $animal->label()]));
+    }
+    return $last;
+  }
+
+  /**
+   * Get when an animal was last put in a flock or taken out of one.
+   */
+  protected function lastMove(AssetInterface $animal): int {
+    $storage = $this->entityTypeManager->getStorage('log');
+    $ids = $storage->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('is_group_assignment', 1)
+      ->condition('status', 'done')
+      ->condition('asset.target_id', $animal->id())
+      ->condition('timestamp', $this->time->getCurrentTime(), '<=')
+      ->sort('timestamp', 'DESC')
+      ->range(0, 1)
+      ->execute();
+    return $ids ? (int) $storage->load(reset($ids))->get('timestamp')->value : 0;
+  }
+
+  /**
+   * Save what happened to some birds.
+   *
+   * A bird that leaves is archived, and the same log takes it out of its flock.
+   */
+  protected function saveChange(array $change): LogInterface {
+    ['birds' => $birds, 'what' => $what, 'flock' => $flock] = $change;
+    foreach ($birds as $bird) {
+      if ((bool) $bird->get('archived')->value !== ($what !== 'moved')) {
+        $bird->set('archived', $what !== 'moved');
+        $this->validateAndSave($bird);
+      }
+    }
+    $title = $what === 'moved' ? "Moved to {$flock->label()}" : self::FATES[$what];
+    $names = count($birds) === 1 ? (string) reset($birds)->label() : count($birds) . ' birds, bands ' . $this->listed($this->bandsOf($birds));
+    return $this->saveLog("$title: $names", array_values($birds), $change['timestamp'], [
+      'is_group_assignment' => TRUE,
+      'group' => $flock ? [$flock] : [],
+      'quantity' => [$this->countQuantity($what === 'moved' ? 'Moved' : self::FATES[$what], count($birds), 'birds')],
+      'notes' => ['value' => $change['note'], 'format' => 'default'],
+    ]);
+  }
+
+  /**
+   * Check what was entered for a group of young.
+   */
+  protected function validateYoung(int|string $id, array $values, array $banded, array &$new, int $now): array {
+    $young = $this->entityTypeManager->getStorage('asset')->load($id);
+    if (!$young instanceof AssetInterface || $young->bundle() !== 'animal' || !$young->access('update', $this->currentUser)) {
+      $this->refuse($this->t('Some of these young no longer exist, or you may not change them.'));
+    }
+    $name = (string) $young->label();
+    $data = $this->register->read($young, $this->time->getCurrentTime());
+    if ($young->get('archived')->value || BirdRegister::band($young) !== NULL || $data['number'] < 1) {
+      $this->refuse($this->t('There are none left without bands in @young.', ['@young' => $name]));
+    }
+    $timestamp = $this->date($values['date'] ?? NULL, $now, $name);
+    $hatched = (int) $young->get('birthdate')->value;
+    if ($hatched && EggBatches::days($hatched, $timestamp) < 0) {
+      $this->refuse($this->t('The date for @young is before they hatched.', ['@young' => $name]));
+    }
+    $timestamp = $this->afterLastMove($young, $timestamp, $now);
+
+    $steps = [
+      'data' => $data,
+      'bands' => isset($values['bands']) ? $this->newBands($values['bands'], $banded, $new) : [],
+      'sex' => $this->sex($values['sex'] ?? NULL),
+      'flock' => NULL,
+      'died' => (int) $this->number($values['died'] ?? NULL, $name, 'Died'),
+      'sold' => (int) $this->number($values['sold'] ?? NULL, $name, 'Sold without bands'),
+      'to' => NULL,
+      'to_flock' => NULL,
+      'number' => 0,
+      'answer' => $values['answer'] ?? NULL,
+      'timestamp' => $timestamp,
+      'now' => $now,
+    ];
+    if ($steps['bands']) {
+      $steps['flock'] = isset($values['flock']) ? $this->flock($values['flock']) : $this->defaultFlock($data, $now);
+      if (!$steps['flock']) {
+        $this->refuse($this->t('Choose the flock for the birds you banded.'));
+      }
+    }
+    elseif (isset($values['flock']) || isset($values['sex'])) {
+      $this->refuse($this->t('Enter the bands for @young.', ['@young' => $name]));
+    }
+
+    $left = $data['number'] - count($steps['bands']) - $steps['died'] - $steps['sold'];
+    if ($left < 0) {
+      $this->refuse($this->t('That is more birds than @young has without bands, which is @number.', ['@young' => $name, '@number' => $data['number']]));
+    }
+
+    if (isset($values['to'])) {
+      [$steps['to'], $flock_id] = explode(':', is_string($values['to']) ? $values['to'] : '', 2) + [1 => NULL];
+      if (!in_array($steps['to'], ['brooder', 'outside'], TRUE)) {
+        $this->refuse($this->t('Where @young moved could not be read.', ['@young' => $name]));
+      }
+      $steps['to_flock'] = $flock_id === NULL ? NULL : $this->flock($flock_id);
+      $steps['number'] = $this->number($values['number'] ?? NULL, $name, 'How many moved') ?? $left;
+      if ($steps['number'] < 1 || $steps['number'] > $left) {
+        $this->refuse($this->t('@young has @left birds left to move.', ['@young' => $name, '@left' => $left]));
+      }
+    }
+    elseif (isset($values['number'])) {
+      $this->refuse($this->t('Choose where @young moved.', ['@young' => $name]));
+    }
+
+    if (!in_array($steps['answer'], [NULL, 'later', 'never'], TRUE)) {
+      $this->refuse($this->t('The answer about banding @young could not be read.', ['@young' => $name]));
+    }
+    if ($steps['answer'] && $steps['to'] && $steps['number'] < $left) {
+      $this->refuse($this->t('Only some of @young moved. Save that first, and then answer about banding for each part.', ['@young' => $name]));
+    }
+    if (!$steps['bands'] && !$steps['died'] && !$steps['sold'] && !$steps['to'] && !$steps['answer']) {
+      $this->refuse($this->t('Enter what you did with @young, not only the date.', ['@young' => $name]));
+    }
+    return $steps + ['left' => $left];
+  }
+
+  /**
+   * Find the flock for young that get bands, if none was chosen.
+   *
+   * That is the flock they are in, or else the one their parents are in. For a
+   * goose pair, that is the geese and not the pair.
+   */
+  public function defaultFlock(array $data, int $now): ?AssetInterface {
+    if ($data['flock']) {
+      return $data['flock'];
+    }
+    foreach ($data['young']->get('parent')->referencedEntities() as $parent) {
+      $flocks = $parent->bundle() === 'egg_batch' ? $parent->get('parent')->referencedEntities() : [$parent];
+      foreach ($flocks as $flock) {
+        if ($flock->bundle() === 'group') {
+          $flock = $this->register->flock($flock, $now) ?? $flock;
+          return $flock->get('archived')->value ? NULL : $flock;
+        }
+      }
+    }
+    return NULL;
+  }
+
+  /**
+   * Save what was entered for a group of young.
+   *
+   * With U young, k banded, d dead and s sold, U − k − d − s are left. If only
+   * m of those move, they get their own record, and U − k − d − s − m stay.
+   *
+   * @return \Drupal\log\Entity\LogInterface[]
+   *   The logs.
+   */
+  protected function saveYoung(array $steps): array {
+    ['data' => $data, 'timestamp' => $timestamp, 'left' => $left, 'number' => $number] = $steps;
+    $young = $data['young'];
+    $logs = [];
+
+    if ($steps['bands']) {
+      $logs[] = $this->saveBirds([
+        'bands' => $steps['bands'],
+        'breed' => $young->get('animal_type')->entity,
+        'sex' => $steps['sex'],
+        'flock' => $steps['flock'],
+        'timestamp' => $timestamp,
+        'birthdate' => $young->get('birthdate')->value,
+        'parent' => $young->get('parent')->referencedEntities(),
+        'young' => $young,
+      ]);
+    }
+    foreach (['died' => 'Died', 'sold' => 'Sold'] as $key => $title) {
+      if ($steps[$key]) {
+        $logs[] = $this->saveLog("$title without bands: {$steps[$key]} of {$young->label()}", [$young], $timestamp, [
+          'quantity' => [$this->adjust($title, $steps[$key], $young, 'decrement')],
+        ]);
+      }
+    }
+    if ($left === 0) {
+      $this->finishYoung($data, $timestamp);
+      return $logs;
+    }
+
+    $moved = $data;
+    if ($steps['to']) {
+      $logs[] = $this->saveMove($steps, $moved);
+    }
+    // A move to the outside asks about banding right away, even after "Not
+    // yet", but not after "Not banding these".
+    $goes_out = $steps['to'] === 'outside' && $data['stage'] !== 'outside';
+    if ($steps['answer'] === 'later') {
+      $again = $this->register->daysLater($steps['now'], $this->register->setting('band_again_days'));
+      $logs[] = $this->remind($moved, $again);
+    }
+    elseif ($steps['answer'] === 'never') {
+      $logs[] = $this->remind($moved, $steps['now'], 'abandoned');
+    }
+    elseif ($goes_out && !$data['stopped']) {
+      $this->remind($moved, $steps['now']);
+    }
+    elseif ($number && $number < $left && ($data['due'] || $data['stopped'])) {
+      // The birds that were split off keep the same date or answer.
+      $this->remind($moved, $data['due'] ?? $steps['now'], $data['stopped'] ? 'abandoned' : 'pending');
+    }
+    return $logs;
+  }
+
+  /**
+   * Move young, and split them if only some of them moved.
+   *
+   * @param array $steps
+   *   What was entered.
+   * @param array $moved
+   *   Set to the data of the young that moved.
+   */
+  protected function saveMove(array $steps, array &$moved): LogInterface {
+    ['data' => $data, 'to' => $to, 'to_flock' => $flock, 'number' => $number, 'timestamp' => $timestamp] = $steps;
+    $from = $young = $data['young'];
+    $quantities = [];
+    if ($number < $steps['left']) {
+      $young = Asset::create([
+        'type' => 'animal',
+        'name' => $this->trimString("{$from->label()}, $to " . date('M j', $timestamp), 255),
+        'animal_type' => $from->get('animal_type')->entity,
+        'birthdate' => $from->get('birthdate')->value,
+        'parent' => $from->get('parent')->referencedEntities(),
+      ]);
+      $this->validateAndSave($young);
+      $quantities = [
+        $this->adjust('Split off', $number, $from, 'decrement'),
+        $this->adjust('Moved', $number, $young, 'increment'),
+      ];
+      $moved = ['young' => $young, 'reminder' => NULL];
+    }
+    $where = $to === 'outside' && $flock ? "outside with {$flock->label()}" : ($to === 'outside' ? 'outside' : 'to the brooder');
+    return $this->createStageLog($young, $to, $flock, $timestamp, "Moved $number $where: {$from->label()}", $quantities);
+  }
+
+  /**
+   * Set when to ask about banding again, or stop asking.
+   */
+  protected function remind(array $data, int $due, string $status = 'pending'): LogInterface {
+    $log = $data['reminder'];
+    if (!$log) {
+      return $this->createBandReminder($data['young'], $due, $status);
+    }
+    $log->set('timestamp', $due);
+    $log->set('status', $status);
+    $this->validateAndSave($log);
+    return $log;
+  }
+
+  /**
+   * Close the record of young when none are left without a band.
+   */
+  protected function finishYoung(array $data, int $timestamp): void {
+    $young = $data['young'];
+    $log = $data['reminder'] ?? $this->createBandReminder($young, $timestamp);
+    $log->set('name', $this->trimString("None left without bands: {$young->label()}", 255));
+    // This log is older than the one that put them in a flock, so it needs a
+    // later time to count as the last.
+    $log->set('timestamp', max($timestamp, $data['flock'] ? $this->lastMove($young) + 1 : 0));
+    $log->set('status', 'done');
+    $log->set('is_group_assignment', TRUE);
+    $log->set('group', []);
+    $this->validateAndSave($log);
+    $young->set('archived', TRUE);
+    $this->validateAndSave($young);
+  }
+
+  /**
+   * Check birds that the farm already has.
+   */
+  protected function validateAdd(array $values, array $banded, array &$new, int $now): array {
+    $bands = $this->newBands($values['bands'] ?? '', $banded, $new);
+    $breed = $values['other'] ?? $values['breed'] ?? NULL;
+    if (!is_string($breed)) {
+      $this->refuse($this->t('Choose the breed of the birds.'));
+    }
+    if (!isset($values['flock'])) {
+      $this->refuse($this->t('Choose the flock of the birds.'));
+    }
+    return [
+      'bands' => $bands,
+      'breed' => trim($breed),
+      'sex' => $this->sex($values['sex'] ?? NULL),
+      'flock' => $this->flock($values['flock']),
+      'timestamp' => $now,
+    ];
+  }
+
+  /**
+   * Create a record for each band, and put the birds in their flock.
+   */
+  protected function saveBirds(array $values): LogInterface {
+    $breed = is_string($values['breed']) ? $this->createOrLoadTerm($values['breed'], 'animal_type') : $values['breed'];
+    $young = $values['young'] ?? NULL;
+    $birds = [];
+    foreach ($values['bands'] as $band) {
+      $bird = Asset::create([
+        'type' => 'animal',
+        'name' => $this->trimString("{$breed?->label()} $band", 255),
+        'animal_type' => $breed,
+        'id_tag' => [['id' => $band, 'type' => 'leg_band', 'location' => '']],
+        'sex' => $values['sex'],
+        'birthdate' => $values['birthdate'] ?? NULL,
+        'parent' => $values['parent'] ?? [],
+      ]);
+      $this->validateAndSave($bird);
+      $birds[] = $bird;
+    }
+    $number = count($birds);
+    $name = $young ? "Banded $number: {$young->label()}" : "Added $number: {$breed?->label()}";
+    return $this->saveLog("$name, bands " . $this->listed($values['bands']), $birds, $values['timestamp'], [
+      'is_group_assignment' => TRUE,
+      'group' => [$values['flock']],
+      'quantity' => [$young ? $this->adjust('Banded', $number, $young, 'decrement') : $this->countQuantity('Added', $number, 'birds')],
+    ]);
+  }
+
+  /**
+   * Create a quantity that changes a head count.
+   */
+  protected function adjust(string $label, int $number, AssetInterface $young, string $adjustment): QuantityInterface {
+    return $this->countQuantity($label, $number, 'birds', [
+      'inventory_adjustment' => $adjustment,
+      'inventory_asset' => $young,
+    ]);
+  }
+
+  /**
+   * Save an observation.
+   */
+  protected function saveLog(string $name, array $assets, int $timestamp, array $values): LogInterface {
+    return $this->createLog($values + [
+      'type' => 'observation',
+      'name' => $this->trimString($name, 255),
+      'timestamp' => $timestamp,
+      'asset' => $assets,
+    ]);
+  }
+
+}

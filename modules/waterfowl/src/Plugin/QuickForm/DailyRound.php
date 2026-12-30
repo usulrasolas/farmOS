@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\farm_waterfowl\Plugin\QuickForm;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormStateInterface;
@@ -14,6 +15,7 @@ use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\InvalidRoundException;
@@ -52,6 +54,8 @@ class DailyRound extends QuickFormBase {
     protected RoundRecorder $recorder,
     protected AssetLocationInterface $assetLocation,
     protected UuidInterface $uuid,
+    protected BirdRegister $register,
+    protected TimeInterface $time,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -80,6 +84,13 @@ class DailyRound extends QuickFormBase {
       '#type' => 'hidden',
       '#default_value' => $this->uuid->generate(),
     ];
+    if ($reminders = $this->reminders($flocks)) {
+      $form['reminders'] = [
+        '#theme' => 'item_list',
+        '#items' => $reminders,
+        '#attributes' => ['class' => ['daily-round__reminders']],
+      ];
+    }
     if ($groups = $this->feedGroups->load()) {
       $form['feed'] = [
         '#type' => 'fieldset',
@@ -152,6 +163,51 @@ class DailyRound extends QuickFormBase {
         '#parents' => ['feed', $key, $row, 'type'],
       ],
     ];
+  }
+
+  /**
+   * List young that may be ready for bands, and flocks that need a band check.
+   *
+   * They are only suggestions, so nothing here has to be answered.
+   */
+  protected function reminders(array $flocks): array {
+    $reminders = [];
+    $birds = Url::fromUserInput('/quick/birds');
+    if (!$birds->access($this->currentUser)) {
+      return [];
+    }
+    $now = $this->time->getCurrentTime();
+    foreach ($this->register->young($now) as $data) {
+      if (BirdRegister::isDue($data, $now)) {
+        $reminders[] = [
+          '#type' => 'link',
+          '#title' => $this->t('Time to band? @young, @number without bands', [
+            '@young' => $data['young']->label(),
+            '@number' => $data['number'],
+          ]),
+          '#url' => $birds,
+        ];
+      }
+    }
+    foreach ($flocks as ['flock' => $flock]) {
+      if ($difference = $this->register->difference($flock, $now)) {
+        $reminders[] = [
+          '#type' => 'link',
+          '#title' => $this->formatPlural(
+            $difference['counts'],
+            'Band check? @flock: @recorded on record, but the last count was @counted',
+            'Band check? @flock: @recorded on record, but the last @count counts average @counted',
+            [
+              '@flock' => $flock->label(),
+              '@recorded' => array_sum($this->register->total($flock, $now, $now)),
+              '@counted' => round($difference['counted'], 1),
+            ],
+          ),
+          '#url' => Url::fromUserInput('/quick/band_check'),
+        ];
+      }
+    }
+    return $reminders;
   }
 
   /**
