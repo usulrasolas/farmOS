@@ -30,6 +30,7 @@ class ActionsTest extends FarmBrowserTestBase {
    */
   protected static $modules = [
     'farm_log_asset',
+    'farm_owner',
     'farm_ui_action',
     'farm_ui_action_test',
     'farm_ui_dashboard',
@@ -109,7 +110,7 @@ class ActionsTest extends FarmBrowserTestBase {
     // Test /user/%uid/logs.
     $this->drupalGet('/user/' . $user->id() . '/logs');
     $this->assertSession()->statusCodeEquals(200);
-    $this->assertActionLinkExists('Add Log', '/log/add');
+    $this->assertActionLinkExists('Add Log', '/log/add?owner=' . $user->id());
 
     // Create an asset to test entity action plugins.
     /** @var \Drupal\asset\Entity\AssetInterface $asset */
