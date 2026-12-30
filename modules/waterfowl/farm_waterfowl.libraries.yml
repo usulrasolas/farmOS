@@ -42,3 +42,11 @@ birds:
     - core/drupalSettings
     - core/once
     - farm_waterfowl/daily_round
+links:
+  css:
+    theme:
+      css/links.css: { }
+settings:
+  css:
+    theme:
+      css/settings.css: { }

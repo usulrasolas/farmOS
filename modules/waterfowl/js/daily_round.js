@@ -189,7 +189,7 @@
         line(Drupal.t('Saving…'), 'sending');
       }
       else if (waiting) {
-        const element = line(Drupal.formatPlural(waiting, '1 round is kept on this phone.', '@count rounds are kept on this phone.') + ' ', 'waiting');
+        const element = line(Drupal.formatPlural(waiting, 'What you saved is kept on this phone.', '@count saves are kept on this phone.') + ' ', 'waiting');
         if (trouble === 'login') {
           const link = document.createElement('a');
           link.href = settings.loginUrl;

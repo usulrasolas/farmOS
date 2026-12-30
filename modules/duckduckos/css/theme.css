@@ -300,3 +300,13 @@ html body .daily-round__status .button {
   -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
   mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
 }
+
+/*
+ * A fieldset is never narrower than what is in it, so the tables on the
+ * dashboard made the whole page wider than a phone. They scroll on their own.
+ */
+.dashboard-pane,
+.layout__region:has(> .dashboard-pane) {
+  min-width: 0;
+  min-inline-size: 0;
+}

@@ -3,6 +3,7 @@
 Adds quick forms that are laid out for a phone:
 
 - **Flocks** adds flocks and goose pairs by name. The other forms need them.
+- The dashboard has a link to each of these forms and pages on top.
 - **Daily round** records a whole round of the flocks on one page: feed, eggs, an
   estimated bird count, and any problem.
 - **Incubation** sets eggs, shows what is due, and records candling and hatches.
@@ -304,6 +305,10 @@ hold on any flock counts. Birds are checked on day S.
 A promise is checked twice. When it is made, only the day it is promised for counts,
 because its eggs can still be laid. When it is handed over it is checked like any
 other sale, because a treatment can have started since.
+
+Birds aren't set aside for a promise. So its card says when a bird is no longer on
+record, when a band is promised twice, or when fewer young are left than all promises
+together, counted from the first one due.
 
 ### Why not the Ledger module
 

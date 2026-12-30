@@ -335,6 +335,30 @@ class SalesTest extends WaterfowlTestBase {
   }
 
   /**
+   * A promise says so when the birds are gone or promised twice.
+   */
+  public function testPromiseGone(): void {
+    $this->add('1 to 2');
+    $young = $this->hatch(8);
+    $promise = fn (array $sale, int $days) => $this->sell($sale, ['buyer' => ['promise' => $this->day($days)]])[0]->id();
+    $first = $promise(['birds' => ['bands' => '1']], 1);
+    $second = $promise(['birds' => ['bands' => '1']], 2);
+    $five = $promise(['young' => ['who' => $young->id(), 'number' => '5']], 1);
+    $four = $promise(['young' => ['who' => $young->id(), 'number' => '4']], 2);
+    $gone = fn () => array_map(fn (array $promise) => implode('; ', $promise['gone']), \Drupal::service(Sales::class)->promised());
+
+    $lines = $gone();
+    $this->assertSame(['', ''], [$lines[$first], $lines[$five]]);
+    $this->assertSame('Runner 1 is promised to someone else first', $lines[$second]);
+    // 8 - 5 = 3, which is less than 4.
+    $this->assertStringContainsString('there are 8 of', $lines[$four]);
+
+    $this->sell(['birds' => ['bands' => '1']]);
+    $this->assertSame('Runner 1 is no longer on record', $gone()[$first]);
+    $this->assertStringContainsString('no longer on record', (string) \Drupal::service('renderer')->renderInIsolation($this->form('sales')['promised'][$first]['holds']));
+  }
+
+  /**
    * A promise can be called off.
    */
   public function testPromiseCalledOff(): void {

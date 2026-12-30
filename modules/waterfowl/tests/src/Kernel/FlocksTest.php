@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\farm_waterfowl\Kernel;
 
+use Drupal\Core\Render\Element;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\farm_quick\Form\QuickForm;
 use Drupal\farm_waterfowl\Controller\HatchController;
 use Drupal\farm_waterfowl\FlockList;
@@ -67,6 +69,22 @@ class FlocksTest extends WaterfowlTestBase {
       \Drupal::messenger()->deleteAll();
       $this->assertSame(['Geese' => ['Pair 1']], $this->flocks());
     }
+  }
+
+  /**
+   * The dashboard links to every form that the user may use.
+   */
+  public function testDashboardLinks(): void {
+    \Drupal::service('router.builder')->rebuild();
+    $panes = \Drupal::moduleHandler()->invokeAll('farm_dashboard_panes');
+    $links = function () use ($panes) {
+      $build = \Drupal::service('plugin.manager.block')->createInstance($panes['waterfowl_links']['block'])->build();
+      return Element::children($build);
+    };
+    $all = ['daily-round', 'sales', 'incubation', 'birds', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
+    $this->assertSame($all, $links());
+    $this->setCurrentUser(new AnonymousUserSession());
+    $this->assertSame([], $links());
   }
 
   /**

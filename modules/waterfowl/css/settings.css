@@ -1,0 +1,27 @@
+/**
+ * @file
+ * Waterfowl settings. The table of breeds fits on a phone.
+ */
+
+.waterfowl-breeds th:first-child {
+  min-width: 8rem;
+}
+
+.waterfowl-breeds .form-element {
+  width: 100%;
+  min-width: 0;
+}
+
+.waterfowl-breeds .form-type--number {
+  min-width: 3.25rem;
+}
+
+@media (max-width: 40rem) {
+  .waterfowl-breeds :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+
+  .waterfowl-breeds .form-element {
+    padding-inline: 0.375rem;
+  }
+}

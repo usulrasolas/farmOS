@@ -191,3 +191,105 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 .flock-reports__card--sales > h2::before {
   -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
 }
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-sales::before {
+  -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-medicine::before {
+  -webkit-mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat; mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-flocks::before {
+  -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat; mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-log-typefarm-log-waterfowl-sale::before {
+  -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
+}
+
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-log-typefarm-log-medical::before {
+  -webkit-mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat; mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat;
+}
+
+.admin-item:has(> a[href$="/quick/sales"]) .admin-item__title::before,
+.ddo-page-sales h1.page-title::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
+}
+
+.admin-item:has(> a[href$="/quick/medicine"]) .admin-item__title::before,
+.ddo-page-medicine h1.page-title::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat; mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat;
+}
+
+.admin-item:has(> a[href$="/quick/flocks"]) .admin-item__title::before,
+.ddo-page-flocks h1.page-title::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat; mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
+}
+
+.waterfowl-links__link::before {
+  content: "";
+  flex: none;
+  width: 2rem;
+  height: 1.5rem;
+  margin-inline-end: 0.5rem;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/webfoot.svg?v=075008dd") center / contain no-repeat; mask: url("../icons/webfoot.svg?v=075008dd") center / contain no-repeat;
+}
+
+.waterfowl-links__link--daily-round::before {
+  -webkit-mask: url("../icons/call-duck.svg?v=0d2660dd") center / contain no-repeat; mask: url("../icons/call-duck.svg?v=0d2660dd") center / contain no-repeat;
+}
+
+.waterfowl-links__link--sales::before {
+  -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
+}
+
+.waterfowl-links__link--incubation::before {
+  -webkit-mask: url("../icons/hatching.svg?v=611bd7b0") center / contain no-repeat; mask: url("../icons/hatching.svg?v=611bd7b0") center / contain no-repeat;
+}
+
+.waterfowl-links__link--birds::before {
+  -webkit-mask: url("../icons/duckling.svg?v=c4dc45b9") center / contain no-repeat; mask: url("../icons/duckling.svg?v=c4dc45b9") center / contain no-repeat;
+}
+
+.waterfowl-links__link--band-check::before {
+  -webkit-mask: url("../icons/band-check.svg?v=3c59f3c5") center / contain no-repeat; mask: url("../icons/band-check.svg?v=3c59f3c5") center / contain no-repeat;
+}
+
+.waterfowl-links__link--medicine::before {
+  -webkit-mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat; mask: url("../icons/medicine.svg?v=f04f6259") center / contain no-repeat;
+}
+
+.waterfowl-links__link--flocks::before {
+  -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat; mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
+}
+
+.waterfowl-links__link--reports::before {
+  -webkit-mask: url("../icons/report.svg?v=0daf7eac") center / contain no-repeat; mask: url("../icons/report.svg?v=0daf7eac") center / contain no-repeat;
+}
+
+.waterfowl-links__link--hatches::before {
+  -webkit-mask: url("../icons/eggs-group.svg?v=3545c92e") center / contain no-repeat; mask: url("../icons/eggs-group.svg?v=3545c92e") center / contain no-repeat;
+}
