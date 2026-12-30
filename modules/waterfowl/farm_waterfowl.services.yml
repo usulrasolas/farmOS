@@ -2,6 +2,7 @@ services:
   _defaults:
     autowire: true
   Drupal\farm_waterfowl\RoundRecorder: ~
+  Drupal\farm_waterfowl\RoundSummary: ~
   Drupal\farm_waterfowl\FlockList: ~
   Drupal\farm_waterfowl\FeedGroups: ~
   Drupal\farm_waterfowl\Breeds: ~
@@ -14,4 +15,6 @@ services:
   Drupal\farm_waterfowl\MedicineRecorder: ~
   Drupal\farm_waterfowl\Sales: ~
   Drupal\farm_waterfowl\SaleRecorder: ~
+  Drupal\farm_waterfowl\Purchases: ~
+  Drupal\farm_waterfowl\PurchaseRecorder: ~
   Drupal\farm_waterfowl\FlockReports: ~

@@ -31,6 +31,14 @@ sales:
     - core/drupalSettings
     - core/once
     - farm_waterfowl/birds
+purchases:
+  js:
+    js/purchases.js: { }
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
+    - farm_waterfowl/birds
 birds:
   css:
     theme:

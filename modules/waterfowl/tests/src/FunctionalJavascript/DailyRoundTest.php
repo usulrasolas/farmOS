@@ -100,6 +100,12 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->saveEggs('12');
     $this->waitForStatus('Saved 1 record');
     $this->assertSame(2, $this->logCount());
+
+    // The page says what is already in, also after it is loaded again.
+    $today = fn () => $this->getSession()->getPage()->find('css', '.daily-round__today:not(:empty)')?->getText() ?? '';
+    $this->assertMatchesRegularExpression('/^Saved today: 12 table eggs at \d+:\d\d [AP]M · 12 table eggs at /', $today());
+    $this->drupalGet('quick/daily_round');
+    $this->assertMatchesRegularExpression('/^Saved today: 12 table eggs at \d+:\d\d [AP]M · 12 table eggs at /', $today());
   }
 
   /**

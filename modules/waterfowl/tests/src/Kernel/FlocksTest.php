@@ -7,6 +7,7 @@ namespace Drupal\Tests\farm_waterfowl\Kernel;
 use Drupal\Core\Render\Element;
 use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\farm_quick\Form\QuickForm;
+use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\Controller\HatchController;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Form\WaterfowlSettingsForm;
@@ -72,6 +73,22 @@ class FlocksTest extends WaterfowlTestBase {
   }
 
   /**
+   * The number of birds is set with or without adding a flock.
+   */
+  public function testNumber(): void {
+    $ducks = $this->createFlock('Farm ducks');
+    $this->submitQuickForm(['count' => [$ducks->id() => '52'], 'names' => 'Geese']);
+    $this->assertSame([], \Drupal::messenger()->messagesByType('error'));
+    $this->assertSame(['Farm ducks' => [], 'Geese' => []], $this->flocks());
+    $this->submitQuickForm(['count' => [$ducks->id() => '50'], 'names' => '']);
+    $this->assertSame([], \Drupal::messenger()->messagesByType('error'));
+    $now = \Drupal::time()->getCurrentTime();
+    $this->assertSame(['banded' => 0, 'unbanded' => 50], \Drupal::service(BirdRegister::class)->total($ducks, $now, $now));
+    $this->submitQuickForm(['count' => [$ducks->id() => 'many'], 'names' => '']);
+    $this->assertNotEmpty(\Drupal::messenger()->messagesByType('error'));
+  }
+
+  /**
    * The dashboard links to every form that the user may use.
    */
   public function testDashboardLinks(): void {
@@ -81,7 +98,7 @@ class FlocksTest extends WaterfowlTestBase {
       $build = \Drupal::service('plugin.manager.block')->createInstance($panes['waterfowl_links']['block'])->build();
       return Element::children($build);
     };
-    $all = ['daily-round', 'sales', 'incubation', 'birds', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
+    $all = ['daily-round', 'sales', 'purchases', 'incubation', 'birds', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
     $this->assertSame($all, $links());
     $this->setCurrentUser(new AnonymousUserSession());
     $this->assertSame([], $links());

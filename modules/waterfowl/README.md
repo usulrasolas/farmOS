@@ -12,6 +12,7 @@ Adds quick forms that are laid out for a phone:
 - **Medicine** records what birds were given, and which eggs and birds can't be
   sold yet.
 - **Sales** records eggs, ducklings and adult stock that were sold or promised.
+- **Purchases** records feed and supplies that were bought, and what they cost.
 
 **Flock reports** adds up what was recorded, on one page.
 
@@ -53,8 +54,14 @@ amount saves nothing.
 | Problem | Observation log with the Priority flag | Pending, so it stays open until somebody closes it |
 
 The bird count is only an estimate. It never adjusts inventory and never changes
-a bird's own record. A death is also only reported here: record it on the Birds
-form when closing the problem.
+a bird's own record.
+
+A death with a band takes the bird off record, with the same log that the Birds form
+makes. A number without its color counts only if exactly one bird in that flock has it,
+because taking the wrong bird off record is worse than an open problem. A death stays
+an open problem if there is no band, or if it doesn't point to one bird.
+With N birds dead and k of them found by their band, the open problem is for the other
+N − k. Record those on the Birds form when closing it.
 
 Feed for flocks that eat together is known only as a total, so feed per dozen eggs
 can be worked out for the feeding group and not for one flock in it. Feed logs
@@ -151,7 +158,9 @@ flock and not for a breed in it.
 ## Birds and bands
 
 A banded bird is one animal asset with a leg band tag. Young without bands are one
-animal asset with a head count, which a hatch makes. The band records are what the
+animal asset with a head count, which a hatch makes. All other birds without bands
+in a flock are one animal asset with a head count too, such as “Farm ducks without
+bands”. It never asks to be banded. The band records are what the
 farm goes by. A daily count or a band check never changes them.
 
 Open **Quick forms > Birds** (`/quick/birds`):
@@ -159,6 +168,8 @@ Open **Quick forms > Birds** (`/quick/birds`):
 | Entry | What it saves |
 | --- | --- |
 | Add banded birds | One animal asset per band, and one log that puts them in their flock |
+| Already counted in that flock? | With Yes, the new bands also come off the birds without bands, so the flock has as many birds as before. With No, the flock gets bigger |
+| Add birds without bands | A log that raises the head count of the flock |
 | Bands you put on | The same, and takes that number off the head count of the young. The birds keep the hatch date and the parents of the young |
 | Moved without bands | A log with the new place. If only some moved, they get their own head count |
 | Died, or Sold without bands | A log that lowers the head count. For a sale it is a sale log |
@@ -176,6 +187,18 @@ Bands are typed with commas or new lines between them. `101 to 130` is a run of 
 bands, and `red 101 to 130` works too. At most 300 are taken at once. A dash is not
 a run, because it can be part of a band number. If two kinds of birds have the same
 color and number, put something in front, such as `goose red 5`.
+
+### How many birds a flock has
+
+Enter the number of birds of a flock on **Quick forms > Flocks** (`/quick/flocks`).
+With T birds in all, B banded birds on record, Y young, and N in flocks inside it:
+
+- Birds without bands that aren't young = T − B − Y − N
+
+For example, 52 in all with 10 banded gives 42 without bands. A number that is less
+than B + Y + N is refused, because then some of those birds are gone and the Birds
+form has to say which. The number is what was there at that time, so it replaces
+everything that was added or taken off before it.
 
 ### Reminders to band
 
@@ -200,8 +223,8 @@ in the flock, and S the birds seen:
 Each bird that wasn't seen stays on record, and stays on the list, until someone
 says what happened to it.
 
-A flock has B banded birds and U young without bands, so R = B + U. Banding k of
-the young gives (B + k) + (U − k), so R stays the same.
+A flock has B banded birds and U birds without bands, so R = B + U. Banding k that
+were counted gives (B + k) + (U − k), so R stays the same.
 
 ### When a band check is suggested
 
@@ -304,10 +327,11 @@ so a usual sale is one tap and Save.
 | Entry | What it saves |
 | --- | --- |
 | Eggs | A sale log with the number, and the flock if it is known |
-| Ducklings, goslings and others without bands | A sale log that lowers their head count |
+| Ducklings and goslings | A sale log that lowers their head count. If their hatch was never entered, it only names the flock |
+| Adult stock without a band | A sale log that lowers the number of birds without bands in the flock you choose. If the flock has no such number on record, the log only names the flock |
 | Adult stock, by band | A sale log that takes the birds out of their flock, and archives them. It is the same log that the Birds form makes |
-| Adult stock, by a band that isn't on record | A sale log that changes no bird, with the band in its name and notes. It takes a tick once there are banded birds on record, because the band could be mistyped |
-| Not on record, without a band | A sale log that changes no bird |
+| Adult stock, by a band that isn't on record | The same as without a band, with the band in its name and notes. It takes a tick once there are banded birds on record, because the band could be mistyped |
+| Not on record, without a known flock | A sale log that changes no bird |
 | Promised for a later day | The same log, but pending. It changes no bird until it is handed over |
 
 A price is for everything in that part of the sale, in US dollars. A buyer's name is
@@ -339,6 +363,41 @@ together, counted from the first one due.
 [farmOS Ledger](https://www.drupal.org/project/farm_ledger) also has a sale log, but
 it doesn't know about flocks, head counts or holds, and it has to be installed
 separately. The log type here has its own ID, so both can be used on one site.
+
+## Purchases
+
+Open **Quick forms > Purchases** (`/quick/purchases`). Each thing that was bought
+is saved as a done purchase log of its own, so one can be corrected without the
+others. One entry has room for three feeds and three supplies. Where they were
+bought, the day and a note are optional, and go on each log.
+
+| Entry | Needed | Optional |
+| --- | --- | --- |
+| Feed | Which feed, lb a bag, cost for all | Bags. For loose feed, leave it blank and enter all the lb |
+| Supplies | What it is, cost for all | How many, and what it is for |
+
+The feeds come from the list at `/farm/settings/waterfowl`. Costs are what was paid
+in US dollars, so include the tax if you want it to count. Something free costs 0.
+
+With n the bags, w the lb a bag and C the cost for all:
+
+- Weight = n × w
+- Cost a lb = C ÷ (n × w)
+
+For example, 4 bags of 50 lb for $72.00 are 200 lb at $0.36 a lb. The saved log shows
+this, which makes a mistyped number easy to spot.
+
+The buttons fill in what was bought most often in the last 50 purchases, with the
+cost that was paid last. So a usual purchase is one tap and Save. Tapping a button
+twice doesn't enter it twice.
+
+To add a photo of a receipt, open the saved log and edit it.
+
+**This isn't an inventory.** The logs adjust no inventory, and feed that is fed in a
+daily round isn't taken off what was bought.
+
+The Ledger module also has a purchase log. The log type here and its fields have
+their own IDs, for the same reasons as for sales.
 
 ## Flock reports
 
@@ -377,6 +436,7 @@ entering it once makes the average three times too high.
 | Died, Missing | What was entered on the Birds form or a band check. For a banded bird, only if nothing happened to it since, so a bird that came back isn't a loss |
 | Hatches | Batches whose hatch finished in the period, with the same rates as Hatch results |
 | Sales | Done sales. Promises count when they are handed over. Income is what was entered, without costs. Birds that were sold before the Sales form existed have no sale log, so they aren't in it |
+| Spending | Done purchases, on the day they were bought. For each feed, cost a lb = Σ cost ÷ Σ lb. That weighs each price by the lb bought at it, which an average of the prices wouldn't |
 
 Feed per dozen eggs isn't shown. For flocks that eat together it would be one number
 for all of them, and it is only right if both feed and eggs are entered every day.

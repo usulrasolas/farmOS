@@ -175,6 +175,28 @@ class BirdsTest extends WaterfowlTestBase {
   }
 
   /**
+   * A bird without a band color isn't taken for one that has a color.
+   */
+  public function testNumberWithoutColor(): void {
+    $this->add('1', NULL, ['color' => 'Blue']);
+    $this->add('1, 3', $this->ducks, ['other' => 'Goose']);
+    foreach (['died', 'sold', 'missing'] as $what) {
+      $this->assertStringContainsString('More than one bird has the number 1', $this->refused(['change' => ['bands' => '1', 'what' => $what]]));
+    }
+    // A band check looks in its own flock first.
+    foreach ([[$this->calls, 'Blue 1'], [$this->ducks, 'Goose 1']] as [$flock, $name]) {
+      $log = $this->record(['checks' => [$flock->id() => ['other' => '1']]])[0];
+      $seen = array_map(fn ($asset) => $asset->label(), $log->get('asset')->referencedEntities());
+      $this->assertStringEndsWith($name, (string) end($seen));
+      $this->assertStringNotContainsString('not on the list', (string) $log->label());
+    }
+    // Its whole name says which one it is, and so does a number of its own.
+    $this->assertSame('Died: Goose 1', $this->record(['change' => ['bands' => 'goose 1', 'what' => 'died']])[0]->label());
+    $this->assertSame('Died: Goose 3', $this->record(['change' => ['bands' => '3', 'what' => 'died']])[0]->label());
+    $this->assertSame('Died: Call duck Blue 1', $this->record(['change' => ['bands' => '1', 'what' => 'died']])[0]->label());
+  }
+
+  /**
    * The color and the number together make a band.
    */
   public function testColors(): void {
@@ -188,7 +210,7 @@ class BirdsTest extends WaterfowlTestBase {
     $this->assertStringContainsString('pick the color again', $this->refused(['add' => ['bands' => '9', 'color' => 'Mauve', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
 
     // The number is enough when only one bird has it.
-    $this->assertStringContainsString('More than one bird has the number 5: Blue 5, Red 5', $this->refused(['change' => ['bands' => '5', 'what' => 'died']]));
+    $this->assertStringContainsString('More than one bird has the number 5: Runner Blue 5, Call duck Red 5', $this->refused(['change' => ['bands' => '5', 'what' => 'died']]));
     $this->assertSame('Died: Call duck Red 6', $this->record(['change' => ['bands' => '6', 'what' => 'died']])[0]->label());
     $this->assertSame('Died: Call duck Red 5', $this->record(['change' => ['bands' => '5', 'color' => 'Red', 'what' => 'died']])[0]->label());
     $this->assertSame('Band check: Farm ducks, 1 of 1 seen', $this->record(['checks' => [$this->ducks->id() => ['other' => '5']]])[0]->label());
