@@ -15,7 +15,7 @@ use Drupal\Core\Url;
  *
  * Both show from the day before they start. They end when the pending log is
  * done, and not when its day has passed. Nothing is stored for them, so batches
- * that were set earlier have them too.
+ * that were set earlier have them too. Each batch has one line at most.
  */
 class HatchReminders {
 
@@ -38,13 +38,24 @@ class HatchReminders {
     }
     $now = $this->time->getCurrentTime();
     $links = [];
+    $starts = [];
     foreach ($this->eggBatches->open() as $data) {
-      foreach (['lockdown', 'hatch'] as $step) {
-        if (isset($data['due'][$step]) && $line = $this->line($step, $data, $now)) {
-          $links[] = ['#type' => 'link', '#title' => $line, '#url' => $url];
+      // Lockdown comes first, until it is time to be ready for the hatch.
+      $steps = array_intersect(['lockdown', 'hatch'], array_keys($data['due']));
+      $start = array_map(fn (string $step) => $step === 'hatch' && $data['watch_from'] !== NULL
+        ? $data['watch_from']
+        : (int) $data['due'][$step]->get('timestamp')->value, array_combine($steps, $steps));
+      $step = isset($start['hatch']) && (!isset($start['lockdown']) || EggBatches::days($now, $start['hatch']) <= 0) ? 'hatch' : 'lockdown';
+      if (isset($start[$step]) && $line = $this->line($step, $data, $now)) {
+        if ($step === 'hatch' && isset($start['lockdown'])) {
+          $line = $this->t('Not moved to the hatcher yet. @line', ['@line' => $line]);
         }
+        $links[] = ['#type' => 'link', '#title' => $line, '#url' => $url];
+        $starts[] = date('Y-m-d', $start[$step]);
       }
     }
+    // The one that started first is the most urgent.
+    array_multisort($starts, array_keys($links), $links);
     return $links;
   }
 

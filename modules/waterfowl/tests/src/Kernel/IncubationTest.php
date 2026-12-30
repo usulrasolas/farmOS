@@ -467,7 +467,8 @@ class IncubationTest extends WaterfowlTestBase {
       24 => ['Lockdown tomorrow: BATCH'],
       25 => ['Lockdown today: BATCH'],
       26 => ["Lockdown was due {$this->dayFromNow(-1)}: BATCH"],
-      27 => ["Lockdown was due {$this->dayFromNow(-2)}: BATCH", 'Hatch due tomorrow: BATCH'],
+      27 => ["Lockdown was due {$this->dayFromNow(-2)}: BATCH"],
+      28 => ['Not moved to the hatcher yet. Hatch due today: BATCH'],
     ];
     foreach ($expected as $day => $lines) {
       $batch = $this->setEggs('10', $day, ['breed' => 'Runner']);
@@ -509,6 +510,37 @@ class IncubationTest extends WaterfowlTestBase {
       $this->assertSame($lines, $this->reminders($batch), "Day $day");
       $this->step($batch, ['hatched' => '0']);
     }
+  }
+
+  /**
+   * Each batch has one line, the most urgent is on top, and the rest is folded.
+   */
+  public function testManyReminders(): void {
+    // Lockdown comes first until watching starts, and isn't forgotten then.
+    $goose = $this->setEggs('6', 27, ['breed' => 'Toulouse goose']);
+    $this->assertSame(['Lockdown today: BATCH'], $this->reminders($goose));
+    $this->step($goose, ['hatched' => '0']);
+    $goose = $this->setEggs('6', 28, ['breed' => 'Toulouse goose']);
+    $this->assertSame(["Not moved to the hatcher yet. Watch for the hatch from {$this->dayFromNow(0)}, usually around {$this->dayFromNow(2)}: BATCH"], $this->reminders($goose));
+
+    $tomorrow = $this->setEggs('10', 24, ['breed' => 'Runner']);
+    // Candling that was never entered doesn't put a batch on top.
+    $this->step($goose, ['clear' => '0']);
+    $late = $this->setEggs('10', 26, ['breed' => 'Rouen']);
+    $names = fn (array $links) => array_map(fn (array $link) => preg_replace('/^.*: /', '', (string) $link['#title']), $links);
+    $this->assertSame([$late->label(), $goose->label(), $tomorrow->label()], $names(\Drupal::service(HatchReminders::class)->build()));
+    $round = \Drupal::formBuilder()->getForm(QuickForm::class, 'daily_round');
+    $this->assertCount(3, $round['reminders']['#items']);
+    $this->assertArrayNotHasKey('more_reminders', $round);
+
+    $fourth = $this->setEggs('10', 24, ['breed' => 'Swedish']);
+    $round = \Drupal::formBuilder()->getForm(QuickForm::class, 'daily_round');
+    $this->assertCount(3, $round['reminders']['#items']);
+    $this->assertSame('1 more reminder', (string) $round['more_reminders']['#title']);
+    $this->assertSame([$fourth->label()], $names($round['more_reminders']['list']['#items']));
+    $block = \Drupal::service('plugin.manager.block')->createInstance('farm_waterfowl_links')->build();
+    $this->assertCount(3, $block['reminders']['#items']);
+    $this->assertSame([$fourth->label()], $names($block['more_reminders']['list']['#items']));
   }
 
   /**

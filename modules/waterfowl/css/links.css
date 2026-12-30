@@ -26,6 +26,10 @@
   grid-column: 1 / -1;
 }
 
+.waterfowl-links > .waterfowl-links__reminders-more {
+  margin-block: 0;
+}
+
 .waterfowl-links ul.waterfowl-links__reminders {
   margin: 0;
   padding: 0;

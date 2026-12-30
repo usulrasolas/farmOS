@@ -27,6 +27,7 @@ use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\Sales;
 use Drupal\farm_waterfowl\Traits\HintTrait;
 use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
+use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 
 /**
  * Daily round quick form.
@@ -49,6 +50,7 @@ class DailyRound extends QuickFormBase {
 
   use HintTrait;
   use NumberFieldTrait;
+  use ReminderListTrait;
 
   public function __construct(
     array $configuration,
@@ -98,13 +100,7 @@ class DailyRound extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
       ];
     }
-    if ($reminders = [...$this->hatchReminders->build(), ...$this->promises(), ...$this->reminders($flocks)]) {
-      $form['reminders'] = [
-        '#theme' => 'item_list',
-        '#items' => $reminders,
-        '#attributes' => ['class' => ['daily-round__reminders']],
-      ];
-    }
+    $form += $this->reminderLists([...$this->hatchReminders->build(), ...$this->promises(), ...$this->reminders($flocks)], 'daily-round__reminders');
     $today = $this->summary->today() + $this->summary->averages();
     if ($groups = $this->feedGroups->load()) {
       $form['feed'] = [
