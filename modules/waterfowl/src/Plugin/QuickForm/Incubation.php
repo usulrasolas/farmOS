@@ -150,7 +150,7 @@ class Incubation extends QuickFormBase {
         '#suffix' => '</div>',
       ],
       'due' => [
-        '#plain_text' => $data['due'] ? $this->due((string) key($data['due']), reset($data['due']), $now) : '',
+        '#plain_text' => $data['due'] ? $this->due((string) key($data['due']), reset($data['due']), $now, $data['watch_from']) : '',
         '#prefix' => '<div class="daily-round__due">',
         '#suffix' => '</div>',
         '#access' => (bool) $data['due'],
@@ -215,7 +215,7 @@ class Incubation extends QuickFormBase {
   protected function stepName(string $step, LogInterface $log): string {
     return (string) match ($step) {
       'candle' => $this->t('Candle'),
-      'lockdown' => $this->t('Move to the hatcher'),
+      'lockdown' => $this->t('Lockdown'),
       'hatch' => $this->t('Hatch'),
       default => $log->label(),
     };
@@ -224,7 +224,7 @@ class Incubation extends QuickFormBase {
   /**
    * Say when a step is due.
    */
-  protected function due(string $step, LogInterface $log, int $now): TranslatableMarkup {
+  protected function due(string $step, LogInterface $log, int $now, ?int $watch_from): TranslatableMarkup {
     $timestamp = (int) $log->get('timestamp')->value;
     $days = EggBatches::days($now, $timestamp);
     $args = [
@@ -232,6 +232,9 @@ class Incubation extends QuickFormBase {
       '@date' => date('D, M j', $timestamp),
       '@days' => abs($days),
     ];
+    if ($step === 'hatch' && $watch_from !== NULL && $days >= 0) {
+      return $this->t('@step: watch from @start, usually around @date', ['@start' => date('D, M j', $watch_from)] + $args);
+    }
     return match (TRUE) {
       $days === 0 => $this->t('@step: today', $args),
       $days === 1 => $this->t('@step: tomorrow', $args),
