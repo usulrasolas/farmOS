@@ -153,6 +153,13 @@ class Holds {
    *   Arrays with the keys treatment, flock, from and until.
    */
   public function eggs(string $from, string $to, ?AssetInterface $flock = NULL): array {
+    return $this->places->during(fn () => $this->findEggs($from, $to, $flock));
+  }
+
+  /**
+   * Do what eggs() says, with the moves at hand.
+   */
+  protected function findEggs(string $from, string $to, ?AssetInterface $flock = NULL): array {
     $found = [];
     foreach ($this->treatments() as $treatment) {
       if (!HoldMath::overlaps($from, $to, $treatment['start'], $treatment['eggs_until'])) {
@@ -177,6 +184,13 @@ class Holds {
    *   Arrays with the keys treatment and until.
    */
   public function bird(AssetInterface $bird, string $day): array {
+    return $this->places->during(fn () => $this->findBird($bird, $day));
+  }
+
+  /**
+   * Do what bird() says, with the moves at hand.
+   */
+  protected function findBird(AssetInterface $bird, string $day): array {
     $found = [];
     foreach ($this->treatments() as $treatment) {
       $until = $this->birdUntil($treatment, $this->isMale($bird));
@@ -202,6 +216,13 @@ class Holds {
    *   than once if treated birds left it and came back.
    */
   public function flocks(array $treatment): array {
+    return $this->places->during(fn () => $this->findFlocks($treatment));
+  }
+
+  /**
+   * Do what flocks() says, with the moves at hand.
+   */
+  protected function findFlocks(array $treatment): array {
     $lines = [];
     $now = $this->time->getCurrentTime();
     $until = $treatment['eggs_until'];
@@ -374,7 +395,7 @@ class Holds {
    *   The flocks, keyed by ID.
    */
   protected function above(AssetInterface $asset, int $time, array $found = []): array {
-    foreach ($this->groupMembership->getGroup($asset, $time) as $flock) {
+    foreach ($this->places->groups($asset, $time) as $flock) {
       if (!isset($found[$flock->id()])) {
         $found[$flock->id()] = $flock;
         $found = $this->above($flock, $time, $found);

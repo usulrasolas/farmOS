@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
@@ -26,13 +27,62 @@ class Places {
    */
   public const string HOME = 'flock_home';
 
+  /**
+   * The moves that were read, while during() runs.
+   */
+  protected ?MoveHistory $history = NULL;
+
+  /**
+   * The flocks at home in each place, while during() runs.
+   */
+  protected array $residents = [];
+
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
     protected GroupMembershipInterface $groupMembership,
     protected AssetLocationInterface $assetLocation,
     protected AccountInterface $currentUser,
     protected ConfigFactoryInterface $configFactory,
+    protected Connection $database,
   ) {}
+
+  /**
+   * Answer many questions about flocks and places from one reading of the logs.
+   *
+   * What is run may not save anything, because it would not see that change.
+   */
+  public function during(callable $read): mixed {
+    if ($this->history) {
+      return $read();
+    }
+    $this->history = new MoveHistory($this->database);
+    try {
+      return $read();
+    }
+    finally {
+      $this->history = NULL;
+      $this->residents = [];
+    }
+  }
+
+  /**
+   * Get the groups that an asset is in, not counting the groups above those.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   The groups, keyed by ID.
+   */
+  public function groups(AssetInterface $asset, int $time): array {
+    return $this->history
+      ? $this->assets($this->history->groups((int) $asset->id(), $time))
+      : self::byId($this->groupMembership->getGroup($asset, $time));
+  }
+
+  /**
+   * Load assets by ID.
+   */
+  protected function assets(array $ids): array {
+    return $ids ? $this->entityTypeManager->getStorage('asset')->loadMultiple($ids) : [];
+  }
 
   /**
    * Load the places that birds can be in, in order of name.
@@ -77,7 +127,7 @@ class Places {
     while ($each = array_shift($next)) {
       if (!isset($found[$each->id()])) {
         $found[$each->id()] = $each;
-        array_push($next, ...array_values($this->groupMembership->getGroup($each, $time)));
+        array_push($next, ...array_values($this->groups($each, $time)));
       }
     }
     return array_filter($found, fn (AssetInterface $flock) => $flock->bundle() === 'group');
@@ -93,8 +143,11 @@ class Places {
   public function of(AssetInterface $asset, int $time): array {
     $flocks = $this->flocks($asset, $time);
     foreach ([$asset, ...$flocks] as $each) {
-      if ($places = $this->assetLocation->getLocation($each, $time)) {
-        return self::byId($places);
+      $places = $this->history
+        ? $this->assets($this->history->locations((int) $each->id(), $time))
+        : self::byId($this->assetLocation->getLocation($each, $time));
+      if ($places) {
+        return $places;
       }
     }
     foreach ($flocks as $flock) {
@@ -112,14 +165,17 @@ class Places {
    *   The flocks, keyed by ID.
    */
   public function residents(AssetInterface $place): array {
-    $storage = $this->entityTypeManager->getStorage('asset');
-    return $storage->loadMultiple($storage->getQuery()
+    $flocks = $this->residents[$place->id()] ?? $this->entityTypeManager->getStorage('asset')->getQuery()
       ->accessCheck(FALSE)
       ->condition('type', 'group')
       ->condition('archived', 0)
       ->condition(self::HOME, $place->id())
       ->sort('id')
-      ->execute());
+      ->execute();
+    if ($this->history) {
+      $this->residents[$place->id()] = $flocks;
+    }
+    return $this->assets($flocks);
   }
 
   /**
@@ -129,7 +185,9 @@ class Places {
    *   The assets, keyed by ID.
    */
   public function at(AssetInterface $place, int $time): array {
-    $assets = $this->assetLocation->getAssetsByLocation([$place], $time);
+    $assets = $this->history
+      ? $this->assets($this->history->in((int) $place->id(), $time))
+      : $this->assetLocation->getAssetsByLocation([$place], $time);
     foreach ($this->residents($place) as $id => $flock) {
       if (isset($this->of($flock, $time)[$place->id()])) {
         $assets[$id] = $flock;

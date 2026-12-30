@@ -64,6 +64,13 @@ class Move extends QuickFormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state) {
+    return $this->places->during(fn () => $this->fields($form));
+  }
+
+  /**
+   * Build the form from what is on record now.
+   */
+  protected function fields(array $form): array {
     $form = $this->birdForm($form, 'move', 'farm_waterfowl.move');
     $now = $this->time->getCurrentTime();
     $list = $this->flockList->load();
