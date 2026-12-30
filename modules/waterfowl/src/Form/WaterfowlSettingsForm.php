@@ -9,6 +9,7 @@ use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
@@ -63,7 +64,14 @@ class WaterfowlSettingsForm extends ConfigFormBase {
     $form['help'] = [
       '#markup' => '<p>' . $this->t('Each feeding group gets its own feed boxes on the daily round. Put flocks that eat together in the same group. To add another group, fill in the last one and save. To remove a group, untick all its flocks.') . '</p>',
     ];
-    $form['feed_groups'] = ['#tree' => TRUE];
+    if (!$flocks) {
+      $form['no_flocks'] = [
+        '#markup' => '<p>' . $this->t('There are no flocks yet. <a href=":url">Add your flocks</a> first, and then put them in feeding groups here.', [
+          ':url' => Url::fromUserInput('/quick/flocks', ['query' => ['destination' => '/farm/settings/waterfowl']])->toString(),
+        ]) . '</p>',
+      ];
+    }
+    $form['feed_groups'] = ['#tree' => TRUE, '#access' => (bool) $flocks];
     $groups = $this->config('farm_waterfowl.settings')->get('feed_groups') ?? [];
     foreach ([...$groups, NULL] as $delta => $group) {
       $form['feed_groups'][$delta] = [
@@ -123,7 +131,11 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       '#options' => $this->locations(),
       '#default_value' => array_intersect($this->config('farm_waterfowl.settings')->get('incubators') ?? [], array_keys($this->locations())),
     ];
-    $form['incubators']['#access'] = (bool) $form['incubators']['#options'];
+    if (!$form['incubators']['#options']) {
+      $form['incubators']['#description'] = $this->t('Optional. There are no locations yet. To choose an incubator when setting eggs, <a href=":url">add it as an asset</a> that is a location, and tick it here.', [
+        ':url' => Url::fromRoute('entity.asset.add_page')->toString(),
+      ]);
+    }
     $form['band_colors'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Band colors'),

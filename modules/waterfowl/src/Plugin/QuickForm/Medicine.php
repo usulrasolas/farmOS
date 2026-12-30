@@ -207,17 +207,17 @@ class Medicine extends QuickFormBase {
     }
     $colors = $this->register->colorOptions();
     $products = array_unique(array_column($this->holds->treatments(), 'product'));
+    $banded = (bool) $this->register->banded();
 
     return [
       '#type' => 'details',
       '#title' => $this->t('Give medicine'),
       '#open' => $open,
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
-      'who' => $this->selectField($this->t('Who got it?'), ['give', 'who'], $who),
-      'banded' => [
+      'who' => $who ? $this->selectField($this->t('Who got it?'), ['give', 'who'], $who) : $this->noFlocks('medicine'),
+      'banded' => $banded ? [
         '#type' => 'details',
         '#title' => $this->t('Or by band'),
-        '#access' => (bool) $this->register->banded(),
         'color' => [
           '#type' => 'radios',
           '#title' => $this->t('Band color'),
@@ -230,10 +230,16 @@ class Medicine extends QuickFormBase {
         'bands' => $this->bandsField($this->t('Band numbers'), ['give', 'bands']),
         'apart' => $this->selectField($this->t('Kept apart in, from the first dose on'), ['give', 'apart'], $flocks),
         'hint' => [
-          '#markup' => '<p class="daily-round__hint">' . $this->t('One treated duck puts the eggs of its whole flock on hold, because nobody can tell which eggs are hers. If she is kept apart, only the eggs from that place are on hold. For a sick pen, <a href=":url">add a group</a> once.', [
-            ':url' => Url::fromRoute('entity.asset.add_page')->toString(),
+          '#markup' => '<p class="daily-round__hint">' . $this->t('One treated duck puts the eggs of its whole flock on hold, because nobody can tell which eggs are hers. If she is kept apart, only the eggs from that place are on hold. For a sick pen, <a href=":url">add a flock</a> for it once.', [
+            ':url' => Url::fromUserInput('/quick/flocks', ['query' => ['destination' => '/quick/medicine']])->toString(),
           ]) . '</p>',
         ],
+      ] : [
+        '#type' => 'details',
+        '#title' => $this->t('Or by band'),
+        'empty' => $this->hint($this->t('No banded birds are on record yet. <a href=":url">Add them</a> first, so that the hold can follow each bird.', [
+          ':url' => Url::fromUserInput('/quick/birds')->toString(),
+        ])),
       ],
       'product' => [
         '#type' => 'textfield',

@@ -2,6 +2,7 @@
 
 Adds quick forms that are laid out for a phone:
 
+- **Flocks** adds flocks and goose pairs by name. The other forms need them.
 - **Daily round** records a whole round of the flocks on one page: feed, eggs, an
   estimated bird count, and any problem.
 - **Incubation** sets eggs, shows what is due, and records candling and hatches.
@@ -18,11 +19,12 @@ It doesn't change any other farmOS module.
 ## Setting up
 
 1. Enable the module (`drush en farm_waterfowl`).
-2. Add a **group asset** for each flock. Every group that isn't archived shows
-   on the form.
-3. To record eggs by breeding pair or trio, add a group for each one and assign
-   it to its flock with a group assignment log. It then shows under that flock.
-   Eggs that can't be matched to a pair go in the flock's own boxes.
+2. Open **Quick forms > Flocks** (`/quick/flocks`) and enter a name for each flock,
+   one on each line. Each is saved as a group asset. Every group that isn't
+   archived shows on the forms.
+3. To record eggs by breeding pair or trio, add those the same way and pick their
+   flock under **Part of**. They then show under that flock. Eggs that can't be
+   matched to a pair go in the flock's own boxes.
 4. To record feed, open **Setup > Settings > Waterfowl**
    (`/farm/settings/waterfowl`) and add a feeding group for each set of flocks
    that eat together, with the unit you measure in. The same page has the list of
