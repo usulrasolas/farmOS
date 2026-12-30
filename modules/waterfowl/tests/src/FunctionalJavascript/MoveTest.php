@@ -123,6 +123,19 @@ class MoveTest extends FarmWebDriverTestBase {
     $this->drupalGet('quick/move');
     $this->assertCount(3, $this->answers());
     $this->save('Moved to Farm ducks: Runner 1');
+
+    // Adults without bands aren't asked if they are inside, as young are.
+    $this->drupalGet('quick/flocks');
+    $page->fillField('count[2]', '12');
+    $page->pressButton('Save');
+    $this->assertSession()->pageTextContains('12 = 2 banded + 10 without bands');
+    $this->drupalGet('quick/move');
+    $this->assertSession()->fieldNotExists('move[stage]');
+    $this->pick('move[who]', 'Farm ducks without bands (10)');
+    $page->fillField('move[number]', '4');
+    $this->pick('move[place]', 'Call duck pen');
+    $this->answer('Yes, they join Call ducks');
+    $this->save('Moved 4 to Call duck pen, into Call ducks: Farm ducks without bands');
   }
 
 }

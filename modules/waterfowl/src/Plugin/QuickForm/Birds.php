@@ -78,9 +78,10 @@ class Birds extends QuickFormBase {
     $form['later'] = ['#tree' => TRUE];
     foreach ($this->register->young($now) as $id => $data) {
       $due = BirdRegister::isDue($data, $now);
-      $form[$due ? 'young' : 'later'][$id] = $this->youngCard($data, $due, $flocks, $now);
+      $form[$due ? 'young' : 'later'][$id] = $data['general'] ? $this->generalCard($data, $now) : $this->youngCard($data, $due, $flocks, $now);
     }
-    $form['add'] = $this->addCard($flocks, !$this->register->banded());
+    $form['add'] = $this->addCard($flocks, !$this->register->banded(), $now);
+    $form['unbanded'] = $this->unbandedCard($flocks);
     $form['move'] = $this->hint($this->t('A bird went to another place or flock, or came back? <a href=":url">Move it</a>.', [
       ':url' => Url::fromUserInput('/quick/move')->toString(),
     ]));
@@ -181,6 +182,59 @@ class Birds extends QuickFormBase {
   }
 
   /**
+   * Build the card for a flock's birds without bands that aren't young.
+   */
+  protected function generalCard(array $data, int $now): array {
+    $birds = $data['young'];
+    $parents = ['young', $birds->id()];
+    return [
+      '#type' => 'details',
+      '#title' => $birds->label(),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'facts' => [
+        '#plain_text' => $this->formatPlural($data['number'], '1 bird without a band', '@count birds without bands'),
+        '#prefix' => '<div class="daily-round__place">',
+        '#suffix' => '</div>',
+      ],
+      'gone' => [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['birds__pair']],
+        'died' => $this->numberField($this->t('Died'), [...$parents, 'died']),
+        'sold' => $this->numberField($this->t('Sold'), [...$parents, 'sold']),
+      ],
+      'when' => [
+        '#type' => 'details',
+        '#title' => $this->t('Not today?'),
+        'date' => $this->dateField($this->t('Date it was done'), [...$parents, 'date'], $now),
+      ],
+      'hint' => $this->hint($this->t('To band some of them, use “Add banded birds” below. To correct the number, use <a href=":flocks">Flocks</a>. For a sale with a price or a buyer, use <a href=":sales">Sales</a>.', [
+        ':flocks' => Url::fromUserInput('/quick/flocks')->toString(),
+        ':sales' => Url::fromUserInput('/quick/sales')->toString(),
+      ])),
+    ];
+  }
+
+  /**
+   * Build the card to add birds without bands.
+   */
+  protected function unbandedCard(array $flocks): array {
+    return [
+      '#type' => 'details',
+      '#title' => $this->t('Add birds without bands'),
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
+      'hint' => $this->hint($this->t('For birds that are new to the flock. If you know how many the flock has in all, enter that on <a href=":flocks">Flocks</a> instead.', [
+        ':flocks' => Url::fromUserInput('/quick/flocks')->toString(),
+      ])),
+      'where' => [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['birds__pair']],
+        'flock' => $this->selectField($this->t('Flock'), ['unbanded', 'flock'], $flocks),
+        'number' => $this->numberField($this->t('How many'), ['unbanded', 'number']),
+      ],
+    ];
+  }
+
+  /**
    * Build the card for banded birds that left.
    */
   protected function changeCard(): array {
@@ -218,8 +272,14 @@ class Birds extends QuickFormBase {
   /**
    * Build the card to add banded birds that the farm already has.
    */
-  protected function addCard(array $flocks, bool $open): array {
+  protected function addCard(array $flocks, bool $open, int $now): array {
     $breeds = array_keys($this->breeds->load());
+    $counts = [];
+    foreach ($this->register->flockCounts($now) as $id => $data) {
+      if ($data['number'] > 0 && isset($flocks[$id])) {
+        $counts[] = $this->t('@flock has @number', ['@flock' => $data['flock']->label(), '@number' => $data['number']]);
+      }
+    }
     return [
       '#type' => 'details',
       '#title' => $this->t('Add banded birds'),
@@ -243,6 +303,17 @@ class Birds extends QuickFormBase {
         'flock' => $this->selectField($this->t('Flock'), ['add', 'flock'], $flocks),
         'sex' => $this->sexField(['add', 'sex']),
       ],
+      'counted' => $counts ? [
+        '#type' => 'radios',
+        '#title' => $this->t('Already counted in that flock?'),
+        '#description' => $this->t('Birds without bands on record: @counts.', ['@counts' => implode(', ', $counts)]),
+        '#options' => [
+          'yes' => $this->t('Yes, the flock has as many birds as before'),
+          'no' => $this->t('No, these are more birds'),
+        ],
+        '#attributes' => ['class' => ['birds__choice']],
+        '#parents' => ['add', 'counted'],
+      ] : [],
     ];
   }
 

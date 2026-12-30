@@ -9,7 +9,7 @@
   'use strict';
 
   function start(form) {
-    const { places, inside, apart } = drupalSettings.farmWaterfowl.move;
+    const { places, inside, apart, young } = drupalSettings.farmWaterfowl.move;
     const field = (name) => form.elements[`move[${name}]`];
     const join = form.querySelector('.move__join');
     const question = join.closest('fieldset') ?? join;
@@ -53,6 +53,11 @@
       const hosts = place && !place.hosts.some((id) => own.includes(id)) ? place.hosts : [];
 
       show('.move__young', who.startsWith('young:'));
+      // Adults without bands have no banding reminder that needs this.
+      const stage = form.querySelector('.move__stage');
+      if (stage) {
+        (stage.closest('fieldset') ?? stage).hidden = !young.includes(who);
+      }
       show('.move__home', isFlock);
       show('.move__bring', apart.includes(who));
 

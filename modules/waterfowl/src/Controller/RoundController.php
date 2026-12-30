@@ -12,6 +12,7 @@ use Drupal\farm_waterfowl\MedicineRecorder;
 use Drupal\farm_waterfowl\MoveRecorder;
 use Drupal\farm_waterfowl\PurchaseRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\log\Entity\LogInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -30,13 +31,16 @@ class RoundController extends ControllerBase {
     protected SaleRecorder $saleRecorder,
     protected MoveRecorder $moveRecorder,
     protected PurchaseRecorder $purchaseRecorder,
+    protected RoundSummary $summary,
   ) {}
 
   /**
    * Save the daily round in the request body.
+   *
+   * The answer also has what was saved today, for a page that stays open.
    */
   public function save(Request $request): JsonResponse {
-    return $this->receive($request, $this->recorder->record(...));
+    return $this->receive($request, $this->recorder->record(...), fn () => ['today' => (object) $this->summary->today()]);
   }
 
   /**
@@ -88,7 +92,7 @@ class RoundController extends ControllerBase {
    * or 422 the user has to change the entry. After any other answer the phone
    * keeps the entry and tries again.
    */
-  protected function receive(Request $request, callable $record): JsonResponse {
+  protected function receive(Request $request, callable $record, ?callable $more = NULL): JsonResponse {
     $round = json_decode($request->getContent(), TRUE);
     if (!is_array($round)) {
       return new JsonResponse(['message' => $this->t('The round could not be read.')], 400);
@@ -111,7 +115,7 @@ class RoundController extends ControllerBase {
         'name' => $log->label(),
         'url' => $log->toUrl()->toString(),
       ], $logs),
-    ]);
+    ] + ($more ? $more() : []));
   }
 
 }

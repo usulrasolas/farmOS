@@ -80,7 +80,7 @@ class Move extends QuickFormBase {
 
     $form['#attached']['library'][] = 'farm_waterfowl/move';
     // What the page needs to ask only what matters for the choice so far.
-    $settings = ['places' => [], 'inside' => [], 'apart' => []];
+    $settings = ['places' => [], 'inside' => [], 'apart' => [], 'young' => []];
     foreach ($hosts as $id => $there) {
       $settings['places'][$id] = [
         'name' => $places[$id]->label(),
@@ -96,6 +96,9 @@ class Move extends QuickFormBase {
     }
     foreach ($young as $id => $data) {
       $settings['inside']["young:$id"] = array_map(strval(...), array_keys($this->places->flocks($data['young'], $now)));
+      if (!$data['general']) {
+        $settings['young'][] = "young:$id";
+      }
     }
     $form['#attached']['drupalSettings']['farmWaterfowl']['move'] = $settings;
 
@@ -156,13 +159,14 @@ class Move extends QuickFormBase {
         '#attributes' => ['class' => ['move__young']],
         'number' => $this->numberField($this->t('How many, if not all'), ['move', 'number']),
         'stage' => [
+          '#access' => (bool) array_filter($young, fn (array $data) => !$data['general']),
           '#type' => 'radios',
           '#title' => $this->t('Where are these young now?'),
           '#options' => [
             'brooder' => $this->t('Still inside, such as in a brooder'),
             'outside' => $this->t('Outside'),
           ],
-          '#attributes' => ['class' => ['birds__choice']],
+          '#attributes' => ['class' => ['birds__choice', 'move__stage']],
           '#parents' => ['move', 'stage'],
         ],
         '#access' => (bool) $young,

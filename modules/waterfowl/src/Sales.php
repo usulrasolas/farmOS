@@ -165,9 +165,13 @@ class Sales {
    */
   protected function gone(LogInterface $log, array $birds, array &$left): array {
     $lines = [];
-    $young = $log->get('sale_item')->value === 'young';
     foreach ($birds as $bird) {
+      // A flock without a head count can't run out.
+      if ($bird->bundle() !== 'animal') {
+        continue;
+      }
       $id = $bird->id();
+      $young = BirdRegister::band($bird) === NULL;
       $have = match (TRUE) {
         (bool) $bird->get('archived')->value => 0,
         $young => $this->register->read($bird, $this->time->getCurrentTime())['number'],
@@ -177,7 +181,7 @@ class Sales {
       if ($left[$id] < 0) {
         $values = ['@bird' => $bird->label(), '@number' => $have];
         $lines[] = match (TRUE) {
-          !$have => $this->t('@bird is no longer on record', $values),
+          (bool) $bird->get('archived')->value => $this->t('@bird is no longer on record', $values),
           $young => $this->t('Not enough left: there are @number of @bird, for all promises together', $values),
           default => $this->t('@bird is promised to someone else first', $values),
         };

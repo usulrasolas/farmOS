@@ -157,7 +157,7 @@ class MedicineRecorder extends BirdRecorder {
         $this->refuse($this->t('Pick who got it from the list, or enter band numbers, but not both.'));
       }
       $banded = $this->register->banded();
-      [$birds, $unknown] = $this->find($this->bands($values['bands'], $values['color'] ?? NULL), $banded, $banded);
+      [$birds, $unknown] = $this->find($this->bands($values['bands'], $values['color'] ?? NULL), $banded);
       if ($unknown) {
         $this->refuse($this->t('Not on record: @bands.', ['@bands' => $this->listed($unknown)]));
       }

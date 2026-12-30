@@ -61,7 +61,10 @@ use Drupal\quantity\Entity\QuantityInterface;
  *     'other' => 'a breed that is not in the settings',
  *     'sex' => 'F',
  *     'flock' => (group asset ID),
+ *     'counted' => 'yes if they are in the head count of the flock, or no',
  *   ],
+ *   'unbanded' => ['flock' => (group asset ID), 'number' => '12'],
+ *   'count' => [(group asset ID) => 'all birds in it, such as 52'],
  * ]
  * @endcode
  */
@@ -129,6 +132,12 @@ class BirdRecorder extends RecorderBase {
       if ($valid['add']) {
         $logs[] = $this->saveBirds($valid['add']);
       }
+      if ($valid['unbanded']) {
+        $logs[] = $this->saveUnbanded($valid['unbanded']);
+      }
+      foreach ($valid['count'] as $count) {
+        $logs[] = $this->saveCount($count);
+      }
       return $logs;
     });
   }
@@ -137,8 +146,8 @@ class BirdRecorder extends RecorderBase {
    * Check an entry and drop everything that was left blank.
    *
    * @return array
-   *   An array with the lists checks, changes and young, and "add", which may
-   *   be NULL.
+   *   An array with the lists checks, changes, young and count, and with "add"
+   *   and "unbanded", which may be NULL.
    *
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    */
@@ -192,13 +201,27 @@ class BirdRecorder extends RecorderBase {
       $young[] = $this->validateYoung($id, $values, $banded, $new, $now);
     }
     if ($add) {
-      $add = $this->validateAdd($add, $banded, $new, $now);
+      $add = $this->validateAdd($add, $banded, $new, $young, $now);
+    }
+    if ($unbanded = $filled($part('unbanded'))) {
+      $unbanded = $this->validateUnbanded($unbanded, $now);
+    }
+    $count = $this->validateCounts($part('count'), $now);
+    if ($count && ($checks || $changes || $young || $add || $unbanded)) {
+      $this->refuse($this->t('Enter the number of birds in a flock by itself.'));
     }
 
-    if (!$checks && !$changes && !$young && !$add) {
+    if (!$checks && !$changes && !$young && !$add && !$unbanded && !$count) {
       $this->refuse($this->t('Nothing was entered.'));
     }
-    return ['checks' => $checks, 'changes' => $changes, 'young' => $young, 'add' => $add ?: NULL];
+    return [
+      'checks' => $checks,
+      'changes' => $changes,
+      'young' => $young,
+      'add' => $add ?: NULL,
+      'unbanded' => $unbanded ?: NULL,
+      'count' => $count,
+    ];
   }
 
   /**
@@ -286,34 +309,35 @@ class BirdRecorder extends RecorderBase {
    * Find the birds with some bands.
    *
    * A number that is typed without a color is enough if only one bird has it.
+   * A bird without a color counts too, so "1" isn't taken for that bird if
+   * there is also a "Red 1".
    *
    * @param string[] $bands
    *   The bands, from bands().
-   * @param \Drupal\asset\Entity\AssetInterface[] $known
-   *   The birds to look in, keyed by BandList::key().
-   * @param \Drupal\asset\Entity\AssetInterface[] $first
-   *   Those of them that come first when only the number matches.
+   * @param \Drupal\asset\Entity\AssetInterface[] ...$groups
+   *   The birds to look in, keyed by BandList::key(). A group is used only for
+   *   a band that isn't in the ones before it.
    *
    * @return array
    *   The birds keyed by ID, and a list of the bands that no bird has.
    */
-  protected function find(array $bands, array $known, array $first): array {
+  protected function find(array $bands, array ...$groups): array {
     $birds = [];
     $unknown = [];
     foreach ($bands as $key => $band) {
-      $bird = $known[$key] ?? NULL;
-      if (!$bird && str_starts_with($key, '|')) {
-        $same = fn (string|int $other) => str_ends_with((string) $other, $key);
-        $matches = array_filter($first, $same, ARRAY_FILTER_USE_KEY) ?: array_filter($known, $same, ARRAY_FILTER_USE_KEY);
-        if (count($matches) > 1) {
-          $this->refuse($this->t('More than one bird has the number @number: @bands. Add the color.', [
-            '@number' => $band,
-            '@bands' => $this->listed($this->bandsOf($matches)),
-          ]));
+      $matches = [];
+      foreach ($groups as $group) {
+        if ($matches = $this->named($key, $group) ?: $this->numbered($key, $group)) {
+          break;
         }
-        $bird = reset($matches) ?: NULL;
       }
-      if ($bird) {
+      if (count($matches) > 1) {
+        $this->refuse($this->t('More than one bird has the number @number: @birds. Add the color, or enter the whole name.', [
+          '@number' => $band,
+          '@birds' => $this->listed(array_map(fn (AssetInterface $bird) => (string) $bird->label(), $matches)),
+        ]));
+      }
+      if ($bird = reset($matches)) {
         $birds[$bird->id()] = $bird;
       }
       else {
@@ -321,6 +345,32 @@ class BirdRecorder extends RecorderBase {
       }
     }
     return [$birds, $unknown];
+  }
+
+  /**
+   * Find birds by their color and number, or by their whole name.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   The birds. A band without a color isn't enough to be sure.
+   */
+  protected function named(string $key, array $known): array {
+    if (!str_starts_with($key, '|') && isset($known[$key])) {
+      return [$known[$key]];
+    }
+    $colors = $this->register->colors();
+    return array_filter($known, fn (AssetInterface $bird) => BandList::key((string) $bird->label(), $colors) === $key);
+  }
+
+  /**
+   * Find birds by a number that was typed without a color.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   All birds with the number, whatever their color.
+   */
+  protected function numbered(string $key, array $known): array {
+    return str_starts_with($key, '|')
+      ? array_filter($known, fn (string|int $other) => str_ends_with((string) $other, $key), ARRAY_FILTER_USE_KEY)
+      : [];
   }
 
   /**
@@ -386,7 +436,8 @@ class BirdRecorder extends RecorderBase {
     }
     $unknown = [];
     if (isset($values['other'])) {
-      [$found, $unknown] = $this->find($this->bands($values['other']), $banded + $this->register->banded(TRUE), $banded);
+      $own = array_filter($banded, fn (AssetInterface $bird) => isset($expected[$bird->id()]));
+      [$found, $unknown] = $this->find($this->bands($values['other']), $own, $banded, $this->register->banded(TRUE));
       $seen += $found;
     }
     if ($expected && !$seen && !$unknown) {
@@ -466,14 +517,73 @@ class BirdRecorder extends RecorderBase {
       $this->refuse($this->t('Choose the flock that the birds moved to.'));
     }
     // Only a bird that comes back can be one that left before.
-    $known = $banded + ($what === 'moved' ? $this->register->banded(TRUE) : []);
-    [$birds, $unknown] = $this->find($this->bands($values['bands'] ?? '', $values['color'] ?? NULL), $known, $banded);
+    $gone = $what === 'moved' ? $this->register->banded(TRUE) : [];
+    [$birds, $unknown] = $this->find($this->bands($values['bands'] ?? '', $values['color'] ?? NULL), $banded, $gone);
     if ($unknown) {
       $this->refuse($this->t('Not on record: @bands.', ['@bands' => $this->listed($unknown)]));
     }
     $note = is_string($values['note'] ?? '') ? trim($values['note'] ?? '') : '';
     $timestamp = $this->date($values['date'] ?? NULL, $now, 'these birds');
     return $this->checkChange($birds, $what, $what === 'moved' ? $this->flock($values['flock']) : NULL, $timestamp, $note, $entered, $now, $this->text($values, 'why', 1000));
+  }
+
+  /**
+   * Check a death that is reported on the daily round.
+   *
+   * The report may not be refused for a band that can't be found, because it is
+   * all that is known about the bird. So those bands are given back, and also
+   * the ones of birds that the user may not change. Taking the wrong bird off
+   * record is worse than an open problem, so a number without a color counts
+   * only if exactly one bird in the flock has it.
+   *
+   * @param string $text
+   *   The bands as they were typed.
+   * @param \Drupal\asset\Entity\AssetInterface $flock
+   *   The flock it was reported for.
+   * @param string $note
+   *   What was seen.
+   * @param array $entered
+   *   What was entered already, keyed by bird ID.
+   * @param int $now
+   *   The time of the round.
+   *
+   * @return array
+   *   What saveDeath() takes, or NULL if no bird was found, and a list of the
+   *   other bands.
+   *
+   * @throws \Drupal\farm_waterfowl\InvalidRoundException
+   *   If a bird is entered twice.
+   */
+  public function checkDeath(string $text, AssetInterface $flock, string $note, array &$entered, int $now): array {
+    try {
+      $bands = $this->bands($text);
+    }
+    catch (InvalidRoundException) {
+      return [NULL, [$text]];
+    }
+    $banded = $this->register->banded();
+    $members = $this->register->members($flock, $now, $now);
+    $own = array_filter($banded, fn (AssetInterface $bird) => isset($members[$bird->id()]));
+    $birds = [];
+    $unknown = [];
+    foreach ($bands as $key => $band) {
+      $matches = $this->named($key, $own) ?: $this->named($key, $banded) ?: $this->numbered($key, $own);
+      $bird = count($matches) === 1 ? reset($matches) : NULL;
+      if ($bird?->access('update', $this->currentUser)) {
+        $birds[$bird->id()] = $bird;
+      }
+      else {
+        $unknown[] = $band;
+      }
+    }
+    return [$birds ? $this->checkChange($birds, 'died', NULL, $now, $note, $entered, $now) : NULL, $unknown];
+  }
+
+  /**
+   * Save a death that checkDeath() found the birds for.
+   */
+  public function saveDeath(array $change): LogInterface {
+    return $this->saveChange($change);
   }
 
   /**
@@ -653,7 +763,15 @@ class BirdRecorder extends RecorderBase {
     if ($hatched && EggBatches::days($hatched, $timestamp) < 0) {
       $this->refuse($this->t('The date for @young is before they hatched.', ['@young' => $name]));
     }
-    $timestamp = $this->afterLastMove($young, $timestamp, $now);
+    if ($data['general']) {
+      // The birds were there before their number was entered.
+      if (isset($values['bands']) || isset($values['to']) || isset($values['answer'])) {
+        $this->refuse($this->t('To band birds of @flock, use “Add banded birds”.', ['@flock' => $data['flock']->label()]));
+      }
+    }
+    else {
+      $timestamp = $this->afterLastMove($young, $timestamp, $now);
+    }
 
     $steps = [
       'data' => $data,
@@ -769,10 +887,14 @@ class BirdRecorder extends RecorderBase {
       ]);
     }
     if ($steps['sold']) {
-      $logs[] = $this->saveSale("Sold {$steps['sold']} of {$young->label()}", [$young], $timestamp, [
-        'sale_item' => 'young',
+      $logs[] = $this->saveSale($steps['name'] ?? "Sold {$steps['sold']} of {$young->label()}", [$young], $timestamp, [
+        'sale_item' => $data['general'] ? 'birds' : 'young',
         'quantity' => [$this->adjust(Sales::BIRDS, $steps['sold'], $young, 'decrement')],
       ], $steps['sale'] ?? []);
+    }
+    if ($data['general']) {
+      // A flock can get birds without bands again, so its record stays.
+      return $logs;
     }
     if ($left === 0) {
       $this->finishYoung($data, $timestamp);
@@ -882,7 +1004,7 @@ class BirdRecorder extends RecorderBase {
   /**
    * Check birds that the farm already has.
    */
-  protected function validateAdd(array $values, array $banded, array &$new, int $now): array {
+  protected function validateAdd(array $values, array $banded, array &$new, array $young, int $now): array {
     $bands = $this->newBands($values['bands'] ?? '', $values['color'] ?? NULL, $banded, $new);
     $breed = $values['other'] ?? $values['breed'] ?? NULL;
     if (!is_string($breed)) {
@@ -891,13 +1013,152 @@ class BirdRecorder extends RecorderBase {
     if (!isset($values['flock'])) {
       $this->refuse($this->t('Choose the flock of the birds.'));
     }
+    $flock = $this->flock($values['flock']);
     return [
       'bands' => $bands,
       'breed' => trim($breed),
       'sex' => $this->sex($values['sex'] ?? NULL),
-      'flock' => $this->flock($values['flock']),
+      'flock' => $flock,
       'timestamp' => $now,
+      'young' => $this->countedIn($flock, $values['counted'] ?? NULL, count($bands), $young, $now),
     ];
+  }
+
+  /**
+   * Find the head count that banded birds come out of, if they are in it.
+   *
+   * With B banded birds and U without bands in a flock, banding k that were
+   * counted gives (B + k) + (U − k), which is the same number of birds. Banding
+   * k that weren't counted gives k more. Only the user knows which it is.
+   *
+   * @param \Drupal\asset\Entity\AssetInterface $flock
+   *   The flock of the birds.
+   * @param mixed $counted
+   *   The answer, which is yes, no or NULL.
+   * @param int $number
+   *   How many are banded.
+   * @param array $young
+   *   What else is entered, from validateYoung().
+   * @param int $now
+   *   The time of the entry.
+   */
+  protected function countedIn(AssetInterface $flock, mixed $counted, int $number, array $young, int $now): ?AssetInterface {
+    if (!in_array($counted, [NULL, 'yes', 'no'], TRUE)) {
+      $this->refuse($this->t('The answer about birds that were counted could not be read.'));
+    }
+    $data = $this->register->flockCounts($this->time->getCurrentTime())[$flock->id()] ?? NULL;
+    $left = $data['number'] ?? 0;
+    foreach ($young as $steps) {
+      $left = $data && $steps['data']['young']->id() === $data['young']->id() ? $steps['left'] : $left;
+    }
+    $names = ['@flock' => $flock->label(), '@number' => $left];
+    if ($counted === NULL && $left > 0) {
+      $this->refuse($this->t('@flock has @number birds without bands on record. Choose if the birds you banded are among them.', $names));
+    }
+    if ($counted !== 'yes') {
+      return NULL;
+    }
+    if ($number > $left) {
+      $this->refuse($this->t('That is more birds than @flock has without bands, which is @number. Enter how many birds it has on the Flocks form first.', $names));
+    }
+    return $data['young'];
+  }
+
+  /**
+   * Check birds without bands that are added to a flock.
+   */
+  protected function validateUnbanded(array $values, int $now): array {
+    if (!isset($values['flock'])) {
+      $this->refuse($this->t('Choose the flock of the birds without bands.'));
+    }
+    $flock = $this->flock($values['flock']);
+    $number = $this->number($values['number'] ?? NULL, (string) $flock->label(), 'How many')
+      ?: $this->refuse($this->t('Enter how many birds without bands you add to @flock.', ['@flock' => $flock->label()]));
+    return ['flock' => $flock, 'number' => $number, 'timestamp' => $now];
+  }
+
+  /**
+   * Add birds without bands to the head count of a flock.
+   */
+  protected function saveUnbanded(array $values): LogInterface {
+    ['flock' => $flock, 'number' => $number, 'timestamp' => $timestamp] = $values;
+    $data = $this->register->flockCounts($this->time->getCurrentTime())[$flock->id()] ?? NULL;
+    $birds = $data['young'] ?? $this->createFlockCount($flock);
+    return $this->saveLog("Added $number without bands: {$flock->label()}", [$birds], $timestamp, [
+      'quantity' => [$this->adjust('Added', $number, $birds, 'increment')],
+    ] + ($data ? [] : ['is_group_assignment' => TRUE, 'group' => [$flock]]));
+  }
+
+  /**
+   * Check how many birds some flocks have in all.
+   *
+   * With T birds in all, of which R are on record as banded birds or young, or
+   * in flocks inside this one, T − R is the head count of the others. The
+   * numbers of the flocks inside are worked out first, because they change R.
+   */
+  protected function validateCounts(array $values, int $now): array {
+    $totals = [];
+    foreach ($values as $id => $value) {
+      $flock = $this->flock($id);
+      if (($total = $this->number($value, (string) $flock->label(), 'The number of birds')) !== NULL) {
+        $totals[$id] = ['flock' => $flock, 'total' => $total, 'inside' => $this->register->inside($flock, $now)];
+      }
+    }
+    uasort($totals, fn (array $a, array $b) => count($a['inside']) <=> count($b['inside']));
+    $counts = $totals ? $this->register->flockCounts($now) : [];
+    $changes = [];
+    foreach ($totals as $id => ['flock' => $flock, 'total' => $total, 'inside' => $inside]) {
+      $old = $counts[$id]['number'] ?? 0;
+      $others = array_sum($this->register->total($flock, $now, $now)) - $old;
+      foreach ($inside as $member) {
+        $others += $changes[$member->id()] ?? 0;
+      }
+      if ($total < $others) {
+        $this->refuse($this->t('@flock has @others birds on record that are banded, young or in a flock inside it, so it can’t have @total in all. If some are gone, enter that on the Birds form.', [
+          '@flock' => $flock->label(),
+          '@others' => $others,
+          '@total' => $total,
+        ]));
+      }
+      $changes[$id] = $total - $others - $old;
+      $totals[$id] += ['number' => $total - $others, 'timestamp' => $now, 'birds' => $counts[$id]['young'] ?? NULL];
+    }
+    return $totals;
+  }
+
+  /**
+   * Save how many birds a flock has.
+   */
+  protected function saveCount(array $count): LogInterface {
+    ['flock' => $flock, 'total' => $total, 'number' => $number, 'timestamp' => $timestamp, 'birds' => $birds] = $count;
+    if (!$birds && $number) {
+      $birds = $this->createFlockCount($flock);
+      $this->saveLog("Birds without bands: {$flock->label()}", [$birds], $timestamp, [
+        'is_group_assignment' => TRUE,
+        'group' => [$flock],
+      ]);
+    }
+    return $this->saveLog("Birds in {$flock->label()}: $total", [$flock], $timestamp, [
+      'quick' => [BirdRegister::COUNT],
+      'quantity' => [
+        $this->countQuantity('Birds in all', $total, 'birds'),
+        ...($birds ? [$this->adjust('Birds without bands', $number, $birds, 'reset')] : []),
+      ],
+    ]);
+  }
+
+  /**
+   * Create the record that keeps the head count of birds without bands.
+   */
+  protected function createFlockCount(AssetInterface $flock, string $detail = ''): AssetInterface {
+    $birds = Asset::create([
+      'type' => 'animal',
+      'name' => $this->trimString("{$flock->label()} without bands" . ($detail === '' ? '' : ", $detail"), 255),
+      // An animal needs a breed, and a flock can have several.
+      'animal_type' => $this->createOrLoadTerm('Mixed', 'animal_type'),
+    ]);
+    $this->validateAndSave($birds);
+    return $birds;
   }
 
   /**

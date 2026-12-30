@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl\Plugin\QuickForm;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Utility\Html;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormStateInterface;
@@ -21,6 +22,7 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\Sales;
 use Drupal\farm_waterfowl\Traits\HintTrait;
 use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
@@ -62,6 +64,7 @@ class DailyRound extends QuickFormBase {
     protected Holds $holds,
     protected Sales $sales,
     protected TimeInterface $time,
+    protected RoundSummary $summary,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -100,6 +103,7 @@ class DailyRound extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__reminders']],
       ];
     }
+    $today = $this->summary->today();
     if ($groups = $this->feedGroups->load()) {
       $form['feed'] = [
         '#type' => 'fieldset',
@@ -111,6 +115,7 @@ class DailyRound extends QuickFormBase {
           '#type' => 'fieldset',
           '#title' => $group['name'],
           '#attributes' => ['class' => ['daily-round__member']],
+          'today' => $this->todayLine(RoundSummary::feedKey($key), $today),
           'first' => $this->feedFields($group, $key, 0),
           'more' => [
             '#type' => 'details',
@@ -132,7 +137,7 @@ class DailyRound extends QuickFormBase {
     }
     $form['flocks'] = ['#tree' => TRUE];
     foreach ($flocks as ['flock' => $flock, 'members' => $members]) {
-      $form['flocks'][$flock->id()] = $this->flockCard($flock, $members);
+      $form['flocks'][$flock->id()] = $this->flockCard($flock, $members, $today);
     }
 
     $form['actions'] = [
@@ -282,7 +287,7 @@ class DailyRound extends QuickFormBase {
   /**
    * Build the card for one flock and the flocks inside it.
    */
-  protected function flockCard(AssetInterface $flock, array $members): array {
+  protected function flockCard(AssetInterface $flock, array $members, array $today): array {
     $id = $flock->id();
     $places = array_map(fn (AssetInterface $place) => $place->label(), $this->assetLocation->getLocation($flock));
     $card = [
@@ -295,6 +300,7 @@ class DailyRound extends QuickFormBase {
         '#suffix' => '</div>',
         '#access' => (bool) $places,
       ],
+      'today' => $this->todayLine(RoundSummary::flockKey($id), $today),
       'eggs' => $this->eggFields($flock),
     ];
 
@@ -303,6 +309,7 @@ class DailyRound extends QuickFormBase {
         '#type' => 'fieldset',
         '#title' => $member->label(),
         '#attributes' => ['class' => ['daily-round__member']],
+        'today' => $this->todayLine(RoundSummary::flockKey($member->id()), $today),
         'eggs' => $this->eggFields($member),
       ];
     }
@@ -329,7 +336,8 @@ class DailyRound extends QuickFormBase {
       'number' => $this->numberField($this->t('How many birds'), [...$problem, 'number']),
       'band' => [
         '#type' => 'textfield',
-        '#title' => $this->t('Band number'),
+        '#title' => $this->t('Band color and number'),
+        '#description' => $this->t('If it died, this takes the bird off record.'),
         '#maxlength' => 64,
         '#attributes' => ['autocomplete' => 'off'],
         '#parents' => [...$problem, 'band'],
@@ -342,6 +350,20 @@ class DailyRound extends QuickFormBase {
       ],
     ];
     return $card;
+  }
+
+  /**
+   * Build the line with what was already saved today.
+   *
+   * It is there when it is empty too, so that a save can fill it in.
+   */
+  protected function todayLine(string $key, array $today): array {
+    return [
+      '#type' => 'html_tag',
+      '#tag' => 'div',
+      '#value' => Html::escape($today[$key] ?? ''),
+      '#attributes' => ['class' => ['daily-round__today'], 'data-today' => $key],
+    ];
   }
 
   /**

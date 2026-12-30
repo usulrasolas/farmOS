@@ -110,6 +110,7 @@ class Sales extends QuickFormBase {
       ] + $this->laidFields(['sale', 'eggs'], $flocks),
     ];
 
+    $counts = $this->register->flockCounts($now);
     $form['promised'] = ['#tree' => TRUE];
     foreach ($this->sales->promised() as $id => $promise) {
       if ($promise['log']->access('update', $this->currentUser)) {
@@ -117,14 +118,18 @@ class Sales extends QuickFormBase {
       }
     }
 
-    $young = ['other' => $this->t('Not on record')];
-    $groups = $this->register->young($now);
+    $young = [];
+    foreach ($flocks as $id => $name) {
+      $young["flock:$id"] = $this->t('@flock, hatch not entered', ['@flock' => $name]);
+    }
+    $young['other'] = $this->t('Not on record');
+    $groups = array_filter($this->register->young($now), fn (array $data) => !$data['general']);
     foreach ($groups as $id => $data) {
       $young = [$id => $this->t('@young (@number left)', ['@young' => $data['young']->label(), '@number' => $data['number']])] + $young;
     }
     $form['young'] = [
       '#type' => 'details',
-      '#title' => $this->t('Ducklings, goslings and others without bands'),
+      '#title' => $this->t('Ducklings and goslings'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
       'empty' => $groups ? [] : $this->hint($this->t('No young are on record now. They are listed here after a hatch is entered on the <a href=":url">Incubation</a> form.', [
         ':url' => Url::fromUserInput('/quick/incubation')->toString(),
@@ -134,6 +139,11 @@ class Sales extends QuickFormBase {
     ];
     $colors = $this->register->colorOptions();
     $banded = (bool) $this->register->banded();
+    $from = [];
+    foreach ($flocks as $id => $name) {
+      $number = $counts[$id]['number'] ?? 0;
+      $from[$id] = $number > 0 ? $this->t('@flock (@number without bands)', ['@flock' => $name, '@number' => $number]) : $name;
+    }
     $form['birds'] = [
       '#type' => 'details',
       '#title' => $this->t('Adult stock, with or without a band'),
@@ -141,9 +151,16 @@ class Sales extends QuickFormBase {
       'empty' => $banded ? [] : $this->hint($this->t('No banded birds are on record yet. You can still sell one by its band, and the sale keeps the band. Once you <a href=":url">add your birds</a>, a sale also takes them out of their flock.', [
         ':url' => Url::fromUserInput('/quick/birds')->toString(),
       ])),
+      'flock' => $from
+        ? $this->selectField($this->t('From which flock'), ['sale', 'birds', 'flock'], $from + ['other' => $this->t('Not known')])
+        : $this->noFlocks('sales'),
+      'uncounted' => $from && !array_filter(array_column($counts, 'number')) ? $this->hint($this->t('Enter how many birds each flock has on <a href=":url">Flocks</a>, and a sale without a band will take them off.', [
+        ':url' => Url::fromUserInput('/quick/flocks')->toString(),
+      ])) : [],
+      'numbers' => $this->amountFields(['sale', 'birds'], $this->t('How many without a band')),
       'color' => [
         '#type' => 'radios',
-        '#title' => $this->t('Band color'),
+        '#title' => $this->t('Or by band color'),
         '#options' => ['' => $this->t('None')] + $colors,
         '#default_value' => '',
         '#attributes' => ['class' => ['birds__colors']],
@@ -157,7 +174,6 @@ class Sales extends QuickFormBase {
         '#parents' => ['sale', 'birds', 'unlisted'],
         '#access' => $banded || $this->register->banded(TRUE),
       ],
-      'numbers' => $this->amountFields(['sale', 'birds'], $this->t('Or how many without a band')),
     ];
 
     $form['buyer'] = [

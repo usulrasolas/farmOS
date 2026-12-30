@@ -178,7 +178,7 @@ class SalesTest extends WaterfowlTestBase {
    */
   public function testNotOnRecord(): void {
     $assets = count(Asset::loadMultiple());
-    $logs = $this->sell(['young' => ['who' => 'other', 'number' => '4'], 'birds' => ['number' => '1', 'price' => '25']]);
+    $logs = $this->sell(['young' => ['who' => 'other', 'number' => '4'], 'birds' => ['flock' => 'other', 'number' => '1', 'price' => '25']]);
     $this->assertSame(['Sold 4 young, not on record', 'Sold 1 adult bird, not on record, $25.00'], array_map(fn ($log) => $log->label(), $logs));
     $this->assertCount($assets, Asset::loadMultiple());
   }
@@ -218,6 +218,22 @@ class SalesTest extends WaterfowlTestBase {
     $log = Log::load($log->id());
     $this->assertSame('Sold 1 adult bird, band Green 99, not on record to Sam', $log->label());
     $this->assertSame("Drake\n\nBands not on record: Green 99", $log->get('notes')->value);
+  }
+
+  /**
+   * A number that fits two birds is refused, not guessed.
+   */
+  public function testNumberWithoutColor(): void {
+    $this->add('1');
+    \Drupal::service(BirdRecorder::class)->record([
+      'id' => \Drupal::service('uuid')->generate(),
+      'add' => ['bands' => '1', 'color' => 'Red', 'breed' => 'Runner', 'flock' => $this->calls->id()],
+    ]);
+    foreach ([['bands' => '1'], ['bands' => '1', 'unlisted' => '1']] as $birds) {
+      $this->assertStringContainsString('More than one bird has the number 1', $this->refused(['birds' => $birds]));
+    }
+    $this->assertSame('Sold: Runner 1', $this->sell(['birds' => ['bands' => 'runner 1']])[0]->label());
+    $this->assertSame('Sold: Runner Red 1', $this->sell(['birds' => ['bands' => '1']])[0]->label());
   }
 
   /**
@@ -274,7 +290,7 @@ class SalesTest extends WaterfowlTestBase {
     $this->add('1 to 3');
     $this->give(['bands' => '2', 'once' => '1']);
     $this->assertStringContainsString('Runner 2', $this->refused(['birds' => ['bands' => '1 to 3']]));
-    $this->assertStringContainsString('not on record', $this->refused(['birds' => ['number' => '1']]));
+    $this->assertStringContainsString('not on record', $this->refused(['birds' => ['flock' => 'other', 'number' => '1']]));
     $birds = \Drupal::service(BirdRecorder::class);
     try {
       $birds->record(['id' => self::ROUND_ID, 'change' => ['what' => 'sold', 'bands' => '2']]);

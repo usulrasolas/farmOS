@@ -363,6 +363,93 @@ class MoveTest extends WaterfowlTestBase {
   }
 
   /**
+   * Adults without bands are a number, which stays the same in all.
+   */
+  public function testUnbanded(): void {
+    $register = \Drupal::service(BirdRegister::class);
+    $now = \Drupal::time()->getCurrentTime();
+    $this->move(40, ['who' => "flock:{$this->calls->id()}", 'place' => $this->pen->id(), 'home' => '1']);
+    [$yard, $pond] = array_map($this->createPen(...), ['Yard', 'Pond']);
+    $this->move(40, ['who' => "flock:{$this->ducks->id()}", 'place' => $yard->id(), 'home' => '1']);
+    $this->save(BirdRecorder::class, 30, ['count' => [$this->ducks->id() => '53']]);
+    $birds = $register->flockCounts($now)[$this->ducks->id()]['young'];
+    $who = ['who' => "young:{$birds->id()}"];
+    $calls = ['place' => $this->pen->id(), 'join' => "flock:{$this->calls->id()}"];
+    $totals = fn (): array => [$this->total($this->ducks), $this->total($this->calls)];
+    $numbers = function () use ($register, $now): array {
+      $numbers = [];
+      foreach ($register->young($now) as $data) {
+        $numbers[(string) $data['young']->label()] = [$data['number'], $data['flock']->label(), $this->where($data['young'])];
+      }
+      ksort($numbers);
+      return $numbers;
+    };
+
+    $this->assertStringContainsString('joins that flock or not', $this->refused(20, $who + ['place' => $this->pen->id()]));
+    $this->assertStringContainsString('has 50 birds left', $this->refused(20, $who + $calls + ['number' => '51']));
+    $this->assertStringContainsString('before Farm ducks without bands was put', $this->refused(20, $who + $calls + ['date' => $this->day(35)]));
+    $this->assertStringContainsString('part of Farm ducks already', $this->refused(20, $who + ['join' => "flock:{$this->ducks->id()}"]));
+
+    // 50 = 40 + 10, and the call ducks had no head count yet.
+    $this->assertSame(['Moved 10 to Call duck pen, into Call ducks: Farm ducks without bands'], $this->move(20, $who + $calls + ['number' => '10']));
+    $this->assertSame([43, 12], $totals());
+    $this->assertSame([53, 2], [$this->total($this->ducks, 21), $this->total($this->calls, 21)]);
+    // The next ones are added to it.
+    $this->move(19, $who + ['number' => '5', 'join' => "flock:{$this->calls->id()}"]);
+    $this->assertSame([
+      'Call ducks without bands' => [15, 'Call ducks', 'Call duck pen'],
+      'Farm ducks without bands' => [35, 'Farm ducks', 'Yard'],
+    ], $numbers());
+
+    // Some that are kept elsewhere have their own head count until they are
+    // back, and the flock can still be counted.
+    $this->move(18, $who + ['number' => '5', 'place' => $pond->id()]);
+    $apart = $register->young($now);
+    $apart = array_values(array_filter($apart, fn (array $data) => $data['number'] === 5))[0]['young'];
+    $this->assertContains([5, 'Farm ducks', 'Pond'], $numbers());
+    $this->assertSame([38, 17], $totals());
+    $this->save(BirdRecorder::class, 17, ['count' => [$this->ducks->id() => '36']]);
+    $this->assertSame(28, $numbers()['Farm ducks without bands'][0]);
+    $this->assertStringContainsString('before the number of birds in Farm ducks was entered', $this->refused(16, ['who' => "young:{$apart->id()}", 'place' => $yard->id(), 'date' => $this->day(18)]));
+    $this->move(16, ['who' => "young:{$apart->id()}", 'place' => $yard->id()]);
+    $this->assertSame([33, 'Farm ducks', 'Yard'], $numbers()['Farm ducks without bands']);
+    $this->assertCount(2, $numbers());
+    $this->assertSame([36, 36, 17], [$this->total($this->ducks, 17), ...$totals()]);
+    $this->assertStringContainsString('none left', $this->refused(15, ['who' => "young:{$apart->id()}", 'place' => $pond->id()]));
+
+    // All of them can be away, and birds that are added later are at home.
+    $this->move(15, $who + ['place' => $pond->id()]);
+    $this->assertSame([33, 'Farm ducks', 'Pond'], $numbers()['Farm ducks without bands']);
+    $this->move(14, $who + $calls);
+    $this->assertSame([3, 50], $totals());
+    $this->save(BirdRecorder::class, 13, ['unbanded' => ['flock' => $this->ducks->id(), 'number' => '7']]);
+    $this->assertSame([7, 'Farm ducks', 'Yard'], $numbers()['Farm ducks without bands']);
+  }
+
+  /**
+   * A hold goes along with birds without bands, from the day they moved.
+   */
+  public function testUnbandedHold(): void {
+    $now = \Drupal::time()->getCurrentTime();
+    $register = \Drupal::service(BirdRegister::class);
+    $this->save(BirdRecorder::class, 40, ['count' => [$this->ducks->id() => '13', $this->calls->id() => '8']]);
+    $this->give(20, ['who' => "flock:{$this->ducks->id()}"]);
+    $birds = $register->flockCounts($now)[$this->ducks->id()]['young'];
+    $move = ['who' => "young:{$birds->id()}", 'number' => '4', 'join' => "flock:{$this->calls->id()}"];
+    $this->move(15, $move);
+    $this->assertSame([9, 12], [$this->total($this->ducks), $this->total($this->calls)]);
+    $this->assertSame([FALSE, TRUE, TRUE, FALSE], array_map(fn (int $day) => $this->eggsHeld($this->calls, $day), [16, 15, 10, 9]));
+    $this->assertSame([6, 4], array_values(array_map(
+      fn (array $data) => $data['number'],
+      array_filter($register->young($now), fn (array $data) => $data['flock']->id() === $this->calls->id()),
+    )));
+    // After the hold they are added to the others.
+    $this->move(5, $move);
+    $this->assertSame(10, $register->flockCounts($now)[$this->calls->id()]['number']);
+    $this->assertFalse($this->eggsHeld($this->calls, 4));
+  }
+
+  /**
    * The form shows who is where, and works without JavaScript.
    */
   public function testForm(): void {

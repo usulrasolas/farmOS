@@ -57,8 +57,14 @@ amount saves nothing.
 | Problem | Observation log with the Priority flag | Pending, so it stays open until somebody closes it |
 
 The bird count is only an estimate. It never adjusts inventory and never changes
-a bird's own record. A death is also only reported here: record it on the Birds
-form when closing the problem.
+a bird's own record.
+
+A death with a band takes the bird off record, with the same log that the Birds form
+makes. A number without its color counts only if exactly one bird in that flock has it,
+because taking the wrong bird off record is worse than an open problem. A death stays
+an open problem if there is no band, or if it doesn't point to one bird.
+With N birds dead and k of them found by their band, the open problem is for the other
+N − k. Record those on the Birds form when closing it.
 
 Feed for flocks that eat together is known only as a total, so feed per dozen eggs
 can be worked out for the feeding group and not for one flock in it. Feed logs
@@ -131,7 +137,9 @@ flock and not for a breed in it.
 ## Birds and bands
 
 A banded bird is one animal asset with a leg band tag. Young without bands are one
-animal asset with a head count, which a hatch makes. The band records are what the
+animal asset with a head count, which a hatch makes. All other birds without bands
+in a flock are one animal asset with a head count too, such as “Farm ducks without
+bands”. It never asks to be banded. The band records are what the
 farm goes by. A daily count or a band check never changes them.
 
 Open **Quick forms > Birds** (`/quick/birds`):
@@ -139,6 +147,8 @@ Open **Quick forms > Birds** (`/quick/birds`):
 | Entry | What it saves |
 | --- | --- |
 | Add banded birds | One animal asset per band, and one log that puts them in their flock |
+| Already counted in that flock? | With Yes, the new bands also come off the birds without bands, so the flock has as many birds as before. With No, the flock gets bigger |
+| Add birds without bands | A log that raises the head count of the flock |
 | Bands you put on | The same, and takes that number off the head count of the young. The birds keep the hatch date and the parents of the young |
 | Moved without bands | A log with the new place. If only some moved, they get their own head count |
 | Died, or Sold without bands | A log that lowers the head count. For a sale it is a sale log |
@@ -155,6 +165,18 @@ Bands are typed with commas or new lines between them. `101 to 130` is a run of 
 bands, and `red 101 to 130` works too. At most 300 are taken at once. A dash is not
 a run, because it can be part of a band number. If two kinds of birds have the same
 color and number, put something in front, such as `goose red 5`.
+
+### How many birds a flock has
+
+Enter the number of birds of a flock on **Quick forms > Flocks** (`/quick/flocks`).
+With T birds in all, B banded birds on record, Y young, and N in flocks inside it:
+
+- Birds without bands that aren't young = T − B − Y − N
+
+For example, 52 in all with 10 banded gives 42 without bands. A number that is less
+than B + Y + N is refused, because then some of those birds are gone and the Birds
+form has to say which. The number is what was there at that time, so it replaces
+everything that was added or taken off before it.
 
 ### Reminders to band
 
@@ -179,8 +201,8 @@ in the flock, and S the birds seen:
 Each bird that wasn't seen stays on record, and stays on the list, until someone
 says what happened to it.
 
-A flock has B banded birds and U young without bands, so R = B + U. Banding k of
-the young gives (B + k) + (U − k), so R stays the same.
+A flock has B banded birds and U birds without bands, so R = B + U. Banding k that
+were counted gives (B + k) + (U − k), so R stays the same.
 
 ### When a band check is suggested
 
@@ -198,7 +220,7 @@ is more than 2 × 2 ÷ √3 = 2.3. A single count of 57 also gives 3, but its li
 
 ## Moving flocks and birds
 
-Open **Quick forms > Move** (`/quick/move`). Pick a flock, some young without bands,
+Open **Quick forms > Move** (`/quick/move`). Pick a flock, some birds without bands,
 or enter bands, and then a place. A place that isn't in the list can be typed, and is
 saved as a structure asset that is a location. Incubators aren't in the list.
 
@@ -210,6 +232,7 @@ A flock and a place are two things, and a move can change either or both:
 | This is its home | The home of the flock, which also shows on its page |
 | Banded birds to a place | A log with their new place. They stay in their flock |
 | Young without bands to a place | The same. If only some moved, they get their own head count. Going outside asks about banding |
+| Adults without bands, all or some | The same number less in one head count and more in the other. They are added to the flock's head count if they are in the same place and not on hold. Otherwise they keep their own |
 | Yes, they join a flock | The same log also puts them in that flock |
 | Change their flock too, without a place | A log that puts them in that flock, and where it is. This also takes back a bird that was sold, missing or archived by mistake |
 
@@ -323,10 +346,11 @@ so a usual sale is one tap and Save.
 | Entry | What it saves |
 | --- | --- |
 | Eggs | A sale log with the number, and the flock if it is known |
-| Ducklings, goslings and others without bands | A sale log that lowers their head count |
+| Ducklings and goslings | A sale log that lowers their head count. If their hatch was never entered, it only names the flock |
+| Adult stock without a band | A sale log that lowers the number of birds without bands in the flock you choose. If the flock has no such number on record, the log only names the flock |
 | Adult stock, by band | A sale log that takes the birds out of their flock, and archives them. It is the same log that the Birds form makes |
-| Adult stock, by a band that isn't on record | A sale log that changes no bird, with the band in its name and notes. It takes a tick once there are banded birds on record, because the band could be mistyped |
-| Not on record, without a band | A sale log that changes no bird |
+| Adult stock, by a band that isn't on record | The same as without a band, with the band in its name and notes. It takes a tick once there are banded birds on record, because the band could be mistyped |
+| Not on record, without a known flock | A sale log that changes no bird |
 | Promised for a later day | The same log, but pending. It changes no bird until it is handed over |
 
 A price is for everything in that part of the sale, in US dollars. A buyer's name is

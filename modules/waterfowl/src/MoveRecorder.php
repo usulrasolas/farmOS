@@ -38,8 +38,9 @@ use Drupal\log\Entity\LogInterface;
  * ]
  * @endcode
  *
- * Either "who" or "bands" says who moved. "number" and "stage" are for young
- * without bands, and "bring", "home" and the answer "own" are for a flock.
+ * Either "who" or "bands" says who moved. "young" is any head count of birds
+ * without bands, "number" is how many of them, and "stage" is only for those
+ * that are young. "bring", "home" and the answer "own" are for a flock.
  */
 class MoveRecorder extends BirdRecorder {
 
@@ -74,6 +75,7 @@ class MoveRecorder extends BirdRecorder {
       }
       return match ($move['kind']) {
         'flock' => $this->saveFlock($move),
+        'count' => $this->saveCountMove($move),
         'young' => $this->saveYoung($move['steps'] + ['place' => $move['place'], 'note' => $move['note']]),
         default => [$this->saveBanded($move)],
       };
@@ -84,8 +86,8 @@ class MoveRecorder extends BirdRecorder {
    * Check an entry.
    *
    * @return array
-   *   An array with the keys kind (flock, young or banded), place, join (the
-   *   flock to join, or NULL), note, timestamp, and what that kind needs.
+   *   An array with the keys kind (flock, young, count or banded), place, join
+   *   (the flock to join, or NULL), note, timestamp, and what that kind needs.
    */
   public function validate(array $entry): array {
     $now = $this->checkTime($entry);
@@ -94,6 +96,13 @@ class MoveRecorder extends BirdRecorder {
       $this->refuse($this->t('Nothing was entered.'));
     }
     [$kind, $id] = $this->who($values);
+    $birds = NULL;
+    if ($kind === 'young') {
+      $young = $this->entityTypeManager->getStorage('asset')->load($id);
+      if ($young instanceof AssetInterface && $this->register->isFlockCount($young, $this->time->getCurrentTime())) {
+        $birds = $young;
+      }
+    }
     $place = $this->place($values);
     $answer = $values['join'] ?? NULL;
     if (!is_string($answer ?? '') || ($answer !== NULL && !in_array($answer, ['stay', 'own'], TRUE) && !str_starts_with($answer, 'flock:'))) {
@@ -116,6 +125,9 @@ class MoveRecorder extends BirdRecorder {
       'join' => $join,
       'note' => $this->text($values, 'note'),
     ];
+    if ($birds) {
+      return ['kind' => 'count'] + $move + $this->validateCountMove($birds, $move, $values, $answer, $now);
+    }
     return $move + match ($kind) {
       'flock' => $this->validateFlock($this->flock($id), $move, $values, $answer, $now),
       'young' => $this->validateYoungMove($id, $move, $values, $answer, $now),
@@ -214,13 +226,8 @@ class MoveRecorder extends BirdRecorder {
   protected function validateBanded(array $move, array $values, ?string $answer, int $now): array {
     $bands = $this->bands($values['bands'], $values['color'] ?? NULL);
     $banded = $this->register->banded();
-    [$birds, $unknown] = $this->find($bands, $banded, $banded);
-    if ($unknown) {
-      // A bird that left before can come back.
-      $gone = $this->register->banded(TRUE);
-      [$back, $unknown] = $this->find(array_intersect($bands, $unknown), $gone, $gone);
-      $birds += $back;
-    }
+    // A bird that left before can come back.
+    [$birds, $unknown] = $this->find($bands, $banded, $this->register->banded(TRUE));
     if ($unknown) {
       $this->refuse($this->t('Not on record: @bands.', ['@bands' => $this->listed($unknown)]));
     }
@@ -271,6 +278,9 @@ class MoveRecorder extends BirdRecorder {
    */
   protected function validateYoungMove(string $id, array $move, array $values, ?string $answer, int $now): array {
     $young = $this->entityTypeManager->getStorage('asset')->load($id);
+    if ($young instanceof AssetInterface && $young->get('archived')->value) {
+      $this->refuse($this->t('There are none left without bands in @young.', ['@young' => $young->label()]));
+    }
     $stage = $values['stage'] ?? NULL;
     if (!$move['place']) {
       // Going to a flock without a place is a move to where that flock is.
@@ -292,6 +302,111 @@ class MoveRecorder extends BirdRecorder {
     ], fn (mixed $value) => $value !== NULL), [], $new, $now);
     $this->checkAnswer([$steps['data']['young']], $move, $answer, $steps['timestamp']);
     return ['steps' => $steps, 'timestamp' => $steps['timestamp']];
+  }
+
+  /**
+   * Check a move of adults without bands, which are a head count of a flock.
+   */
+  protected function validateCountMove(AssetInterface $birds, array $move, array $values, ?string $answer, int $now): array {
+    $time = $this->time->getCurrentTime();
+    $data = $this->register->read($birds, $time);
+    $names = ['@birds' => $birds->label(), '@left' => $data['number']];
+    if (!$birds->access('update', $this->currentUser)) {
+      $this->refuse($this->t('You may not change @bird.', ['@bird' => $birds->label()]));
+    }
+    if ($birds->get('archived')->value || $data['number'] < 1) {
+      $this->refuse($this->t('There are none left without bands in @young.', ['@young' => $birds->label()]));
+    }
+    $number = $this->number($values['number'] ?? NULL, (string) $birds->label(), 'How many moved') ?? $data['number'];
+    if ($number < 1 || $number > $data['number']) {
+      $this->refuse($this->t('@birds has @left birds left to move.', $names));
+    }
+    $join = $move['join'];
+    if ($join && isset($this->places->flocks($data['flock'], $time)[$join->id()])) {
+      if (!$move['place']) {
+        $this->refuse($this->t('@flock is part of @join already.', ['@flock' => $birds->label(), '@join' => $join->label()]));
+      }
+      $join = NULL;
+    }
+    $timestamp = $this->afterLastMove($birds, $this->date($values['date'] ?? NULL, $now, (string) $birds->label()), $now);
+    foreach (array_filter([$data['flock'], $join]) as $flock) {
+      // That number was entered with the birds where they are now.
+      if ($timestamp !== $now && $timestamp < $this->register->lastCount($flock, $time)) {
+        $this->refuse($this->t('That date is before the number of birds in @flock was entered. Enter the number again on the Flocks form instead.', ['@flock' => $flock->label()]));
+      }
+    }
+    $this->checkAnswer([$birds], $move, $answer, $timestamp);
+    return ['data' => $data, 'number' => $number, 'into' => $join, 'timestamp' => $timestamp];
+  }
+
+  /**
+   * Save a move of adults without bands.
+   *
+   * With U birds in a head count, moving m of them gives U − m there and m
+   * more in the one they go to, so the birds on record stay the same number.
+   * They get a head count of their own if they are kept in another place than
+   * the one they could be added to, or if they are on hold. Otherwise the hold
+   * would be lost, or would cover the others from before they came.
+   *
+   * @return \Drupal\log\Entity\LogInterface[]
+   *   The logs.
+   */
+  protected function saveCountMove(array $move): array {
+    ['data' => $data, 'number' => $number, 'into' => $join, 'place' => $place, 'timestamp' => $timestamp] = $move;
+    $from = $data['young'];
+    $flock = $join ?? $data['flock'];
+    $counts = $this->register->flockCounts($this->time->getCurrentTime());
+    $into = $counts[$flock->id()]['young'] ?? NULL;
+    $main = $counts[$data['flock']->id()]['young'];
+    $all = $number === $data['number'];
+    $where = $place ? $place->label() . ($join ? ", into {$join->label()}" : '') : $flock->label();
+    $name = "Moved $number to $where: {$from->label()}";
+    $values = ['notes' => ['value' => $move['note'], 'format' => 'default']];
+    $there = $place ? ['is_movement' => TRUE, 'location' => [$place]] : [];
+
+    $fits = $into && $into->id() !== $from->id()
+      && (!$place || isset($this->places->of($into, $timestamp)[$place->id()]))
+      && !$this->sales->birdHolds([$from], Holds::day($timestamp));
+    if (!$fits && $all && !$join) {
+      return [$this->saveLog($name, [$from], $timestamp, $values + $there)];
+    }
+    if ($fits) {
+      $logs[] = $this->saveLog($name, [$from, $into], $timestamp, $values + [
+        'quantity' => $this->transfer($number, $from, $into),
+      ]);
+    }
+    else {
+      $into = $this->createFlockCount($flock, $into ? (string) ($place ?? $data['flock'])->label() : '');
+      $logs[] = $this->saveLog($name, [$into], $timestamp, $values + [
+        'quantity' => $this->transfer($number, $from, $into),
+        'is_group_assignment' => TRUE,
+        'group' => [$flock],
+      ] + ($place && !isset($this->places->of($flock, $timestamp)[$place->id()]) ? $there : []));
+    }
+    if ($all && $from->id() !== $main->id()) {
+      // Only the main head count of a flock is kept when it is empty.
+      $logs[] = $this->saveLog("None left: {$from->label()}", [$from], $timestamp, [
+        'is_group_assignment' => TRUE,
+        'group' => [],
+      ] + $this->register->follow([$from], NULL, $timestamp));
+      $from->set('archived', TRUE);
+      $this->validateAndSave($from);
+    }
+    elseif ($all && ($back = $this->register->follow([$from], $data['flock'], $timestamp))) {
+      // Birds that are added to it later are where the flock is.
+      $logs[] = $this->saveLog("None left: {$from->label()}", [$from], $timestamp, $back);
+    }
+    return $logs;
+  }
+
+  /**
+   * Take birds out of one head count and add them to another.
+   */
+  protected function transfer(int $number, AssetInterface $from, AssetInterface $into): array {
+    return [
+      $this->adjust('Split off', $number, $from, 'decrement'),
+      $this->adjust('Moved', $number, $into, 'increment'),
+    ];
   }
 
   /**
