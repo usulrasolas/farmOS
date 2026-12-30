@@ -294,8 +294,9 @@ class UnbandedTest extends WaterfowlTestBase {
     $this->save(['timestamp' => $midnight, 'feed' => [$key => [['amount' => '40.5', 'type' => 'Scratch']]]], RoundRecorder::class);
     $form = \Drupal::formBuilder()->getForm(QuickForm::class, 'daily_round');
     $html = (string) \Drupal::service('renderer')->renderInIsolation($form);
-    $this->assertStringContainsString('Saved today: 14 table eggs at 12:00 AM · 6 table eggs at 12:00 AM · about 50 birds at 12:00 AM', $html);
-    $this->assertStringContainsString('Saved today: 40.5 lb Scratch at 12:00 AM', $html);
+    $text = strip_tags($html);
+    $this->assertStringContainsString('Saved today: 14 table eggs at 12:00 AM · 6 table eggs at 12:00 AM · about 50 birds at 12:00 AM', $text);
+    $this->assertStringContainsString('Saved today: 40.5 lb Scratch at 12:00 AM', $text);
     $this->assertStringNotContainsString('99', strip_tags($html));
   }
 

@@ -339,4 +339,64 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->waitForStatus('not saved yet');
   }
 
+  /**
+   * Yesterday is one tap, says so on the button, and is over after the save.
+   */
+  public function testYesterday(): void {
+    $page = $this->getSession()->getPage();
+    $page->pressButton('Yesterday');
+    // The day comes from the clock of the phone.
+    $day = $page->findField('day[date]')->getValue();
+    $this->assertSame($this->getSession()->evaluateScript("new Date(Date.now() - 86400000).toLocaleDateString('sv')"), $day);
+    $name = date('D, M j', strtotime($day));
+    $this->assertSame("Save for $name", $this->buttonText());
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Nothing to save yet');
+    $page->fillField($this->eggs, '7');
+    $this->assertSame("Save 1 entry for $name", $this->buttonText());
+    $page->find('css', '.daily-round [type=submit]')->press();
+    $this->waitForStatus('Saved 1 record');
+    $logs = \Drupal::entityTypeManager()->getStorage('log')->loadMultiple();
+    $this->assertSame("$day 12:00", date('Y-m-d H:i', (int) reset($logs)->get('timestamp')->value));
+    $this->assertSame('', $page->findField('day[date]')->getValue());
+    $this->assertSame('Save', $this->buttonText());
+
+    // What is in for that day shows when it is picked again.
+    $line = "document.querySelector('.daily-round__today').textContent";
+    $page->pressButton('Yesterday');
+    $this->assertTrue($this->getSession()->wait(10000, "$line.includes('Saved $name: 7 table eggs')"), $this->getSession()->evaluateScript($line));
+    $page->pressButton('Yesterday');
+    $this->assertSame('', $this->getSession()->evaluateScript($line));
+  }
+
+  /**
+   * A number of today is changed and removed without leaving the page.
+   */
+  public function testChangeToday(): void {
+    $page = $this->getSession()->getPage();
+    $this->saveEggs('42');
+    $this->waitForStatus('Saved 1 record');
+    $line = "document.querySelector('.daily-round__today').textContent";
+    $page->find('css', '[data-entry]')->click();
+    $box = $page->find('css', '.daily-round__change input');
+    $this->assertSame('42', $box->getValue());
+    $box->setValue('24');
+    // These boxes aren't part of what Save sends.
+    $this->assertSame('Save', $this->buttonText());
+    $page->pressButton('Save change');
+    $this->assertTrue($this->getSession()->wait(10000, "$line.includes('24 table eggs')"));
+    $this->assertNull($page->find('css', '.daily-round__change'));
+
+    $page->find('css', '[data-entry]')->click();
+    $page->find('css', '.daily-round__change input')->setValue('x');
+    $page->pressButton('Save change');
+    $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('.daily-round__change').textContent.includes('whole number')"));
+    $page->pressButton('Remove');
+    $this->assertSame(1, $this->logCount());
+    $page->pressButton('Tap again to remove');
+    $this->assertTrue($this->getSession()->wait(10000, "$line === ''"));
+    $logs = \Drupal::entityTypeManager()->getStorage('log')->loadMultiple();
+    $this->assertSame('abandoned', reset($logs)->get('status')->value);
+  }
+
 }

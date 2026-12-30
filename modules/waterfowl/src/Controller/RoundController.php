@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\MedicineRecorder;
 use Drupal\farm_waterfowl\MoveRecorder;
 use Drupal\farm_waterfowl\PurchaseRecorder;
+use Drupal\farm_waterfowl\RoundEditor;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\SaleRecorder;
@@ -34,6 +35,7 @@ class RoundController extends ControllerBase {
     protected MoveRecorder $moveRecorder,
     protected PurchaseRecorder $purchaseRecorder,
     protected RoundSummary $summary,
+    protected RoundEditor $editor,
   ) {}
 
   /**
@@ -42,7 +44,38 @@ class RoundController extends ControllerBase {
    * The answer also has what was saved today, for a page that stays open.
    */
   public function save(Request $request): JsonResponse {
-    return $this->receive($request, $this->recorder->record(...), fn () => ['today' => (object) ($this->summary->today() + $this->summary->averages())]);
+    return $this->receive($request, $this->recorder->record(...), fn () => ['today' => (object) $this->summary->lines()]);
+  }
+
+  /**
+   * Say what was saved on the day in the request.
+   */
+  public function day(Request $request): JsonResponse {
+    return new JsonResponse(['lines' => (object) $this->summary->lines($this->readDay($request->query->all()['date'] ?? NULL))]);
+  }
+
+  /**
+   * Change or remove one entry of a round, as the request body says.
+   *
+   * This isn't kept on the phone, because sending it later could undo what
+   * somebody else changed in between.
+   */
+  public function change(Request $request): JsonResponse {
+    $day = NULL;
+    return $this->receive($request, function (array $sent) use (&$day) {
+      $day = $this->readDay($sent['day'] ?? NULL);
+      return $this->editor->change($sent);
+    }, function () use (&$day) {
+      return ['lines' => (object) $this->summary->lines($day)];
+    });
+  }
+
+  /**
+   * Read a day such as 2027-01-02. Anything else is today.
+   */
+  protected function readDay(mixed $day): ?string {
+    $date = is_string($day) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $day) : FALSE;
+    return $date && $date->format('Y-m-d') === $day ? $day : NULL;
   }
 
   /**
@@ -117,7 +150,7 @@ class RoundController extends ControllerBase {
       return new JsonResponse(['message' => $this->t('Something in this entry can’t be saved. Check the numbers and dates.')], 422);
     }
     return new JsonResponse([
-      'saved' => $round['id'],
+      'saved' => $round['id'] ?? NULL,
       'logs' => array_map(fn (LogInterface $log) => [
         'name' => $log->label(),
         'url' => $log->toUrl()->toString(),

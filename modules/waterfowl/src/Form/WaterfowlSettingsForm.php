@@ -54,6 +54,29 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       }
     }
 
+    if (count($flocks) > 1) {
+      $form['flock_order'] = [
+        '#type' => 'table',
+        '#caption' => $this->t('Order of the flocks on the daily round and in lists. Drag the one you do first to the top. A flock that is inside another one stays with it.'),
+        '#header' => [$this->t('Flock'), $this->t('Position')],
+        '#tabledrag' => [['action' => 'order', 'relationship' => 'sibling', 'group' => 'flock-position']],
+      ];
+      foreach (array_keys($flocks) as $position => $id) {
+        $form['flock_order'][$id] = [
+          '#attributes' => ['class' => ['draggable']],
+          '#weight' => $position,
+          'name' => ['#markup' => $flocks[$id]],
+          'weight' => [
+            '#type' => 'weight',
+            '#title' => $this->t('Position of @flock', ['@flock' => Html::decodeEntities($flocks[$id])]),
+            '#title_display' => 'invisible',
+            '#delta' => max(10, count($flocks)),
+            '#default_value' => $position,
+            '#attributes' => ['class' => ['flock-position']],
+          ],
+        ];
+      }
+    }
     $form['feeds'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Feeds'),
@@ -286,7 +309,10 @@ class WaterfowlSettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
+    $order = array_map(fn (array $row) => (int) $row['weight'], $form_state->getValue('flock_order') ?: []);
+    asort($order);
     $this->config('farm_waterfowl.settings')
+      ->set('flock_order', $order ? array_map(intval(...), array_keys($order)) : $this->config('farm_waterfowl.settings')->get('flock_order') ?? [])
       ->set('feeds', $this->submittedLines($form_state, 'feeds'))
       ->set('feed_groups', array_values($this->submittedGroups($form_state)))
       ->set('breeds', array_values($this->submittedBreeds($form_state)))

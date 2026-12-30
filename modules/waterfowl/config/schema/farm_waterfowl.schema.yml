@@ -46,6 +46,12 @@ farm_waterfowl.settings:
           early:
             type: integer
             label: 'Days before the hatch day to start watching'
+    flock_order:
+      type: sequence
+      label: 'IDs of the flocks, in the order to list them'
+      sequence:
+        type: integer
+        label: 'Asset ID'
     incubators:
       type: sequence
       label: 'IDs of the locations that are incubators'

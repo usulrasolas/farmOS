@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use Drupal\Component\Serialization\Yaml;
 use Drupal\farm_waterfowl\BandList;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\Places;
 
@@ -231,5 +232,17 @@ function farm_waterfowl_post_update_flock_homes() {
   $manager = \Drupal::entityDefinitionUpdateManager();
   if (!$manager->getFieldStorageDefinition(Places::HOME, 'asset')) {
     $manager->installFieldStorageDefinition(Places::HOME, 'asset', 'farm_waterfowl', $fields->getFieldStorageDefinitions('asset')[Places::HOME]);
+  }
+}
+
+/**
+ * Add the cause of a loss.
+ */
+function farm_waterfowl_post_update_loss_cause() {
+  $fields = \Drupal::service('entity_field.manager');
+  $fields->clearCachedFieldDefinitions();
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  if (!$manager->getFieldStorageDefinition(BirdRecorder::CAUSE, 'log')) {
+    $manager->installFieldStorageDefinition(BirdRecorder::CAUSE, 'log', 'farm_waterfowl', $fields->getFieldStorageDefinitions('log')[BirdRecorder::CAUSE]);
   }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl\Plugin\QuickForm;
 
 use Drupal\Component\Datetime\TimeInterface;
-use Drupal\Component\Utility\Html;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormStateInterface;
@@ -16,6 +15,7 @@ use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
@@ -25,8 +25,7 @@ use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\Sales;
-use Drupal\farm_waterfowl\Traits\HintTrait;
-use Drupal\farm_waterfowl\Traits\NumberFieldTrait;
+use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 
 /**
@@ -48,9 +47,13 @@ use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 )]
 class DailyRound extends QuickFormBase {
 
-  use HintTrait;
-  use NumberFieldTrait;
+  use PhoneFormTrait;
   use ReminderListTrait;
+
+  /**
+   * How many days a flock without birds has to be quiet before it is folded.
+   */
+  protected const int QUIET_DAYS = 14;
 
   public function __construct(
     array $configuration,
@@ -101,7 +104,15 @@ class DailyRound extends QuickFormBase {
       ];
     }
     $form += $this->reminderLists([...$this->hatchReminders->build(), ...$this->promises(), ...$this->reminders($flocks)], 'daily-round__reminders');
-    $today = $this->summary->today() + $this->summary->averages();
+    $form['day'] = [
+      '#type' => 'container',
+      '#tree' => TRUE,
+      '#attributes' => ['class' => ['daily-round__day']],
+      'date' => $this->dateField($this->t('Day, if not today'), ['day', 'date'], $this->time->getCurrentTime()),
+    ];
+    // Eggs are gathered in the morning, and the birds are fed in the evening.
+    $morning = (int) date('G', $this->time->getCurrentTime()) < 12;
+    $today = $this->summary->lines();
     if ($groups = $this->feedGroups->load()) {
       $form['feed'] = [
         '#type' => 'fieldset',
@@ -133,9 +144,22 @@ class DailyRound extends QuickFormBase {
         'empty' => $this->noFeedGroups(),
       ];
     }
-    $form['flocks'] = ['#tree' => TRUE];
+    if (isset($form['feed'])) {
+      $form['feed']['#weight'] = $morning ? 20 : 0;
+    }
+    $form['flocks'] = ['#tree' => TRUE, '#weight' => 10];
+    $quiet = $this->quietFlocks($flocks);
+    $counts = $this->register->flockCounts($this->time->getCurrentTime());
     foreach ($flocks as ['flock' => $flock, 'members' => $members]) {
-      $form['flocks'][$flock->id()] = $this->flockCard($flock, $members, $today);
+      $card = $this->flockCard($flock, $members, $today, $counts[$flock->id()]['number'] ?? 0);
+      if (in_array($flock->id(), $quiet, TRUE)) {
+        // One line that opens, after the flocks that have birds.
+        $card['#type'] = 'details';
+        $card['#title'] = $this->t('@flock: no birds on record', ['@flock' => $flock->label()]);
+        $card['#attributes']['class'][] = 'daily-round__quiet';
+        $card['#weight'] = 100;
+      }
+      $form['flocks'][$flock->id()] = $card;
     }
 
     $form['actions'] = [
@@ -155,10 +179,40 @@ class DailyRound extends QuickFormBase {
     $form['#attached']['drupalSettings']['farmWaterfowl'] = [
       'uid' => (int) $this->currentUser->id(),
       'saveUrl' => Url::fromRoute('farm_waterfowl.round')->toString(),
+      'dayUrl' => Url::fromRoute('farm_waterfowl.round_day')->toString(),
+      'changeUrl' => Url::fromRoute('farm_waterfowl.round_change')->toString(),
       'tokenUrl' => Url::fromRoute('system.csrftoken')->toString(),
       'loginUrl' => Url::fromRoute('user.login', [], ['query' => ['destination' => '/quick/daily_round']])->toString(),
     ];
     return $form;
+  }
+
+  /**
+   * Find the flocks that have no birds and that nobody enters anything for.
+   *
+   * If no flock has birds, they just weren't entered yet, so none is quiet.
+   *
+   * @return array
+   *   The IDs of the flocks.
+   */
+  protected function quietFlocks(array $flocks): array {
+    $now = $this->time->getCurrentTime();
+    $quiet = [];
+    foreach ($flocks as ['flock' => $flock, 'members' => $members]) {
+      if (!array_sum($this->register->total($flock, $now, $now))) {
+        $ids = array_map(fn (AssetInterface $asset) => $asset->id(), [$flock, ...$members]);
+        $used = $this->entityTypeManager->getStorage('log')->getQuery()
+          ->accessCheck(FALSE)
+          ->condition('quick', $this->getQuickId())
+          ->condition('status', 'abandoned', '<>')
+          ->condition('asset.target_id', $ids, 'IN')
+          ->condition('timestamp', $now - self::QUIET_DAYS * 86400, '>')
+          ->range(0, 1)
+          ->execute();
+        $quiet[] = $used ? NULL : $flock->id();
+      }
+    }
+    return count($quiet) < count($flocks) ? array_filter($quiet) : [];
   }
 
   /**
@@ -285,7 +339,7 @@ class DailyRound extends QuickFormBase {
   /**
    * Build the card for one flock and the flocks inside it.
    */
-  protected function flockCard(AssetInterface $flock, array $members, array $today): array {
+  protected function flockCard(AssetInterface $flock, array $members, array $today, int $unbanded): array {
     $id = $flock->id();
     $places = array_map(fn (AssetInterface $place) => $place->label(), $this->assetLocation->getLocation($flock));
     $card = [
@@ -319,6 +373,7 @@ class DailyRound extends QuickFormBase {
     $card['average'] = $this->todayLine(RoundSummary::averageKey($id), $today);
     $card['average']['#attributes']['class'][] = 'daily-round__average';
     $problem = ['flocks', $id, 'problem'];
+    $died = ['visible' => [":input[name=\"flocks[$id][problem][kind]\"]" => ['value' => 'died']]];
     $card['problem'] = [
       '#type' => 'details',
       '#title' => $this->t('Problem'),
@@ -333,6 +388,14 @@ class DailyRound extends QuickFormBase {
         ],
         '#parents' => [...$problem, 'kind'],
       ],
+      'cause' => [
+        '#type' => 'radios',
+        '#title' => $this->t('Cause'),
+        '#options' => ['' => $this->t('Not known')] + BirdRecorder::causes(),
+        '#default_value' => '',
+        '#parents' => [...$problem, 'cause'],
+        '#states' => $died,
+      ],
       'number' => $this->numberField($this->t('How many birds'), [...$problem, 'number']),
       'band' => [
         '#type' => 'textfield',
@@ -341,6 +404,18 @@ class DailyRound extends QuickFormBase {
         '#maxlength' => 64,
         '#attributes' => ['autocomplete' => 'off'],
         '#parents' => [...$problem, 'band'],
+      ],
+      'keep' => [
+        '#type' => 'radios',
+        '#title' => $this->formatPlural($unbanded, 'If it had no band, take it off the 1 bird without a band?', 'If it had no band, take it off the @count birds without bands?'),
+        '#options' => [
+          '' => $this->t('Yes'),
+          'yes' => $this->t('No, only report it'),
+        ],
+        '#default_value' => '',
+        '#parents' => [...$problem, 'keep'],
+        '#states' => $died,
+        '#access' => $unbanded > 0,
       ],
       'note' => [
         '#type' => 'textarea',
@@ -355,15 +430,25 @@ class DailyRound extends QuickFormBase {
   /**
    * Build the line with what was already saved today.
    *
-   * It is there when it is empty too, so that a save can fill it in.
+   * It is there when it is empty too, so that a save can fill it in. Each entry
+   * links to its page, and with JavaScript it is changed right here.
    */
   protected function todayLine(string $key, array $today): array {
     return [
       '#type' => 'html_tag',
       '#tag' => 'div',
-      '#value' => Html::escape($today[$key] ?? ''),
       '#attributes' => ['class' => ['daily-round__today'], 'data-today' => $key],
-    ];
+      '#value' => '',
+    ] + (isset($today[$key]) ? [
+      'line' => [
+        '#type' => 'inline_template',
+        '#template' => '{{ title }}{% for entry in entries %}{{ loop.first ? " " : " · " }}{% if entry.url %}<a href="{{ entry.url }}" data-entry="{{ entry.data }}">{{ entry.text }}</a>{% else %}{{ entry.text }}{% endif %}{% endfor %}',
+        '#context' => [
+          'title' => $today[$key]['title'],
+          'entries' => array_map(fn (array $entry) => $entry + ['data' => json_encode($entry)], $today[$key]['entries']),
+        ],
+      ],
+    ] : []);
   }
 
   /**
@@ -400,6 +485,7 @@ class DailyRound extends QuickFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $logs = $this->recorder->record([
       'id' => $form_state->getValue('round_id'),
+      'day' => $form_state->getValue('day'),
       'feed' => $form_state->getValue('feed'),
       'flocks' => $form_state->getValue('flocks'),
     ]);

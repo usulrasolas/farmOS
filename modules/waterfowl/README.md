@@ -61,10 +61,43 @@ a bird's own record.
 
 A death with a band takes the bird off record, with the same log that the Birds form
 makes. A number without its color counts only if exactly one bird in that flock has it,
-because taking the wrong bird off record is worse than an open problem. A death stays
-an open problem if there is no band, or if it doesn't point to one bird.
-With N birds dead and k of them found by their band, the open problem is for the other
-N − k. Record those on the Birds form when closing it.
+because taking the wrong bird off record is worse than an open problem.
+
+A death without a band comes off the flock's birds without bands, unless **No, only
+report it** is picked. With N birds dead (1 if the number is blank), k found by their
+band and u bands that weren't found, N − k − u have no band. If the flock has U birds
+without bands on record, d = min(N − k − u, U) come off. The other N − k − d stay an
+open problem. Record those on the Birds form when closing it. A flock whose number of
+birds was never entered has U = 0, so there the report is all that is saved.
+
+The cause of a death can be picked with one tap: predator, illness or injury. It is
+saved with the log, also on the Birds form. If nothing is picked it isn't known.
+
+### Another day
+
+**Yesterday**, or a date in the box beside it, saves the round for that day at noon.
+The Save button then says which day it is for, and after saving the form is back at
+today. A box that is left blank stays a gap for that day and is not a zero. A day more
+than a year ago is refused, because it is usually a slip in the year.
+
+### What was saved already
+
+Each flock says what was saved today, or on the day that is picked. Tap an entry to
+change its number or remove it. This needs a connection, because a change that is sent
+later could undo what somebody else did. What is removed stays on record as abandoned
+and counts nowhere. If a death is removed, its birds are back on record. The earlier
+number stays in the revisions of the log.
+
+The name of these logs has the number in it, such as "Eggs: Farm ducks, 24 table". If
+the number is changed, here or on the page of the log, the name follows. A name that
+somebody typed is left alone.
+
+### What is on top
+
+Eggs come first until noon, and feed after that. The order of the flocks is set under
+**Setup > Settings > Waterfowl**, and flocks that aren't in it come last by name. A flock
+with no birds on record and no entries for 14 days is folded to one line. That doesn't
+happen while no flock has its number of birds entered.
 
 Feed for flocks that eat together is known only as a total, so feed per dozen eggs
 can be worked out for the feeding group and not for one flock in it. Feed logs

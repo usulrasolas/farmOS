@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\farm_waterfowl;
 
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
@@ -21,10 +22,13 @@ class FlockList {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected GroupMembershipInterface $groupMembership,
     protected AccountInterface $currentUser,
+    protected ConfigFactoryInterface $configFactory,
   ) {}
 
   /**
-   * Load the flocks in order of name.
+   * Load the flocks in the order of the settings.
+   *
+   * Those that the settings don't have come after them, in order of name.
    *
    * @return array
    *   A list of arrays with the keys "flock" (an asset) and "members" (the
@@ -41,6 +45,9 @@ class FlockList {
       ->sort('id')
       ->execute();
     $flocks = array_filter($storage->loadMultiple($ids), fn (AssetInterface $asset) => $asset->access('view', $this->currentUser));
+
+    $order = array_flip($this->configFactory->get('farm_waterfowl.settings')->get('flock_order') ?? []);
+    uksort($flocks, fn (int $a, int $b) => ($order[$a] ?? PHP_INT_MAX) <=> ($order[$b] ?? PHP_INT_MAX));
 
     // Find which listed flocks are directly inside each listed flock.
     $children = [];

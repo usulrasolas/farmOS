@@ -7,6 +7,25 @@ farm_waterfowl.round:
     _permission: 'access asset collection,create harvest log,create observation log'
     _csrf_request_header_token: 'TRUE'
 
+farm_waterfowl.round_day:
+  path: '/farm/waterfowl/round/day'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\RoundController::day'
+  methods: [GET]
+  requirements:
+    _permission: 'access asset collection,create harvest log,create observation log'
+  options:
+    no_cache: TRUE
+
+farm_waterfowl.round_change:
+  path: '/farm/waterfowl/round/change'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\RoundController::change'
+  methods: [POST]
+  requirements:
+    _permission: 'access asset collection,create harvest log,create observation log'
+    _csrf_request_header_token: 'TRUE'
+
 farm_waterfowl.incubation:
   path: '/farm/waterfowl/incubation'
   defaults:
