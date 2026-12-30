@@ -13,11 +13,12 @@ use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\Holds;
+use Drupal\farm_waterfowl\Purchases;
 use Drupal\farm_waterfowl\ReportMath;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * Shows eggs, feed, birds, hatches and sales on one page.
+ * Shows eggs, feed, birds, hatches, sales and spending on one page.
  */
 class ReportController extends ControllerBase {
 
@@ -63,6 +64,7 @@ class ReportController extends ControllerBase {
       'birds' => $this->birds($periods[$period], $from, $now),
       'hatches' => $this->hatches($from, $now),
       'sales' => $this->sales($from, $now),
+      'spending' => $this->spending($from, $now),
     ];
   }
 
@@ -320,8 +322,59 @@ class ReportController extends ControllerBase {
       'table' => $this->table([$this->t('What'), $this->t('Number'), $this->t('Income')], $rows),
       'unpriced' => $unpriced ? $this->text($this->formatPlural($unpriced, '1 sale has no price, so the income may be higher.', '@count sales have no price, so the income may be higher.')) : [],
       'how' => $this->how([
-        $this->t('Income = the prices that were entered, added up. Costs aren’t taken off.'),
+        $this->t('Income = the prices that were entered, added up. Costs aren’t taken off. They are under Spending.'),
         $this->t('A promise counts on the day it is handed over.'),
+      ]),
+    ]);
+  }
+
+  /**
+   * Show what was spent on each feed and kind of supplies.
+   */
+  protected function spending(int $from, int $now): array {
+    ['feed' => $feeds, 'supplies' => $supplies] = $this->reports->spending($from, $now);
+    $title = $this->t('Spending');
+    if (!$feeds && !$supplies) {
+      return $this->card('spending', $title, [
+        'empty' => $this->text($this->t('No purchase in this period. Enter one on the <a href=":url">Purchases</a> form.', [':url' => $this->form('purchases')])),
+      ]);
+    }
+    $dollars = fn (float $cents): string => '$' . number_format($cents / 100, 2);
+    $row = fn (string|MarkupInterface $name, array $feed): array => [
+      $name,
+      ReportMath::format($feed['weight']),
+      $dollars($feed['cents']),
+      $feed['weight'] > 0 ? $dollars($feed['cents'] / $feed['weight']) : '–',
+    ];
+    $all_feed = [
+      'cents' => array_sum(array_column($feeds, 'cents')),
+      'weight' => array_sum(array_column($feeds, 'weight')),
+    ];
+    $feed_rows = [];
+    foreach ($feeds as $name => $feed) {
+      $feed_rows[] = $row((string) $name, $feed);
+    }
+    if (count($feeds) > 1) {
+      $feed_rows[] = ['data' => $row($this->t('All feed'), $all_feed), 'class' => ['flock-reports__total']];
+    }
+    $rows = [];
+    foreach ($supplies as $kind => $cents) {
+      $rows[] = [Purchases::kinds()[$kind] ?? $this->t('Other supplies'), $dollars($cents)];
+    }
+    // The table above already has the total if there was only feed.
+    if ($feeds && $supplies) {
+      array_unshift($rows, [$this->t('Feed'), $dollars($all_feed['cents'])]);
+    }
+    if (count($rows) > 1) {
+      $rows[] = ['data' => [$this->t('All'), $dollars($all_feed['cents'] + array_sum($supplies))], 'class' => ['flock-reports__total']];
+    }
+    return $this->card('spending', $title, [
+      'feed' => $feeds ? $this->table([$this->t('Feed'), Purchases::UNIT, $this->t('Cost'), $this->t('Cost a lb')], $feed_rows) : [],
+      'all' => $rows ? $this->table([$this->t('What'), $this->t('Cost')], $rows) : [],
+      'how' => $this->how([
+        $this->t('Cost a lb = all that was paid for a feed ÷ all the lb of it that were bought.'),
+        $this->t('It counts on the day it was bought, and not when it was fed or used.'),
+        $this->t('This isn’t an inventory. The lb bought here and the lb fed under Feed are never compared.'),
       ]),
     ]);
   }
