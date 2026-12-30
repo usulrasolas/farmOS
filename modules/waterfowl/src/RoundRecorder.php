@@ -82,6 +82,7 @@ class RoundRecorder extends RecorderBase {
     TimeInterface $time,
     protected AssetLocationInterface $assetLocation,
     protected FeedGroups $feedGroups,
+    protected BirdRecorder $birdRecorder,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -138,7 +139,10 @@ class RoundRecorder extends RecorderBase {
   public function validate(array $round): array {
     $feed = $this->feed($round['feed'] ?? NULL);
     $flocks = $round['flocks'] ?? NULL;
+    $now = $this->checkTime($round);
     $entries = [];
+    // The birds that died, to refuse one that is entered twice.
+    $entered = [];
     foreach (is_array($flocks) ? $flocks : [] as $asset_id => $values) {
       $flock = $this->entityTypeManager->getStorage('asset')->load($asset_id);
       if (!$flock || $flock->bundle() !== 'group' || !$flock->access('view', $this->currentUser)) {
@@ -152,6 +156,9 @@ class RoundRecorder extends RecorderBase {
       $eggs = array_filter($eggs, fn (?int $number) => $number !== NULL);
       $count = $this->number($values['count'] ?? NULL, (string) $flock->label(), self::COUNT);
       $problem = $this->problem($values['problem'] ?? NULL, $flock);
+      if ($problem && $problem['kind'] === 'died' && $problem['band'] !== '') {
+        $problem = $this->death($problem, $flock, $entered, $now);
+      }
       if ($eggs || $count !== NULL || $problem) {
         $entries[] = [
           'flock' => $flock,
@@ -238,6 +245,38 @@ class RoundRecorder extends RecorderBase {
   }
 
   /**
+   * Find the banded birds that died.
+   *
+   * With N birds dead and k of them found by their band, N − k are left to
+   * report. The bands that weren't found stay in that report.
+   *
+   * @return array
+   *   The problem. Its key "dead" is what BirdRecorder::saveDeath() takes, and
+   *   "open" says whether there is something left to report.
+   */
+  protected function death(array $problem, AssetInterface $flock, array &$entered, int $now): array {
+    [$dead, $unknown] = $this->birdRecorder->checkDeath($problem['band'], $flock, $problem['note'], $entered, $now);
+    if (!$dead) {
+      return $problem;
+    }
+    $found = count($dead['birds']);
+    if ($problem['number'] !== NULL && $problem['number'] < $found) {
+      $this->refuse($this->t('You entered @found bands of birds that died in @flock, but only @number as the number of birds.', [
+        '@found' => $found,
+        '@flock' => $flock->label(),
+        '@number' => $problem['number'],
+      ]));
+    }
+    $left = (int) $problem['number'] - $found;
+    return [
+      'dead' => $dead,
+      'open' => $unknown || $left > 0,
+      'band' => implode(', ', $unknown),
+      'number' => $left > 0 ? $left : NULL,
+    ] + $problem;
+  }
+
+  /**
    * Create the log for one feeding group.
    */
   protected function createFeedLog(array $entry, int $timestamp): LogInterface {
@@ -286,8 +325,12 @@ class RoundRecorder extends RecorderBase {
       $logs[] = $this->saveLog('observation', "Estimated count: {$flock->label()}, about $count", [$flock], $timestamp, [$this->countQuantity(self::COUNT, $count, 'birds')]);
     }
 
+    // A bird that died and was found by its band needs nothing more.
+    if (isset($problem['dead'])) {
+      $logs[] = $this->birdRecorder->saveDeath($problem['dead']);
+    }
     // A problem is left pending, so that it stays on the list of open tasks.
-    if ($problem) {
+    if ($problem && ($problem['open'] ?? TRUE)) {
       $title = ['died' => self::DIED, 'sick' => 'Sick or hurt', 'other' => 'Other problem'][$problem['kind']];
       $label = ['died' => 'Birds died', 'sick' => 'Birds sick or hurt', 'other' => 'Birds affected'][$problem['kind']];
       $has_band = $problem['band'] !== '';

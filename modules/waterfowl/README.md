@@ -53,8 +53,13 @@ amount saves nothing.
 | Problem | Observation log with the Priority flag | Pending, so it stays open until somebody closes it |
 
 The bird count is only an estimate. It never adjusts inventory and never changes
-a bird's own record. A death is also only reported here: record it on the Birds
-form when closing the problem.
+a bird's own record.
+
+A death with a band takes the bird off record, with the same log that the Birds form
+makes. If only the number of the band is entered, a bird of that flock is used first.
+A death stays an open problem if there is no band, or if the band isn't on record.
+With N birds dead and k of them found by their band, the open problem is for the other
+N − k. Record those on the Birds form when closing it.
 
 Feed for flocks that eat together is known only as a total, so feed per dozen eggs
 can be worked out for the feeding group and not for one flock in it. Feed logs

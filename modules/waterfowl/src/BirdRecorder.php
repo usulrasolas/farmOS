@@ -473,6 +473,59 @@ class BirdRecorder extends RecorderBase {
   }
 
   /**
+   * Check a death that is reported on the daily round.
+   *
+   * The report may not be refused for a band that can't be found, because it is
+   * all that is known about the bird. So those bands are given back, and also
+   * the ones of birds that the user may not change.
+   *
+   * @param string $text
+   *   The bands as they were typed.
+   * @param \Drupal\asset\Entity\AssetInterface $flock
+   *   The flock it was reported for. Its birds come first when only the number
+   *   of a band was typed.
+   * @param string $note
+   *   What was seen.
+   * @param array $entered
+   *   What was entered already, keyed by bird ID.
+   * @param int $now
+   *   The time of the round.
+   *
+   * @return array
+   *   What saveDeath() takes, or NULL if no bird was found, and a list of the
+   *   other bands.
+   *
+   * @throws \Drupal\farm_waterfowl\InvalidRoundException
+   *   If a number fits several birds, or a bird is entered twice.
+   */
+  public function checkDeath(string $text, AssetInterface $flock, string $note, array &$entered, int $now): array {
+    try {
+      $bands = $this->bands($text);
+    }
+    catch (InvalidRoundException) {
+      return [NULL, [$text]];
+    }
+    $banded = $this->register->banded();
+    $members = $this->register->members($flock, $now, $now);
+    $first = array_filter($banded, fn (AssetInterface $bird) => isset($members[$bird->id()]));
+    [$birds, $unknown] = $this->find($bands, $banded, $first);
+    foreach ($birds as $id => $bird) {
+      if (!$bird->access('update', $this->currentUser)) {
+        $unknown[] = (string) BirdRegister::band($bird);
+        unset($birds[$id]);
+      }
+    }
+    return [$birds ? $this->checkChange($birds, 'died', NULL, $now, $note, $entered, $now) : NULL, $unknown];
+  }
+
+  /**
+   * Save a death that checkDeath() found the birds for.
+   */
+  public function saveDeath(array $change): LogInterface {
+    return $this->saveChange($change);
+  }
+
+  /**
    * Check that some birds can be changed.
    */
   protected function checkChange(array $birds, string $what, ?AssetInterface $flock, int $timestamp, string $note, array &$entered, int $now, string $why = ''): array {
