@@ -10,6 +10,11 @@
   align-items: end;
 }
 
+/* A date needs more room, so on a narrow phone each has its own row. */
+.birds__pair:has(> .form-type--date) {
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
 .daily-round .birds__choice .form-type--radio {
   display: flex;
   align-items: center;

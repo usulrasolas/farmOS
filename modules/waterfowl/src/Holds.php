@@ -396,7 +396,9 @@ class Holds {
     if ($until === NULL) {
       return $this->t('Don’t sell @birds. The hold has no end until the last dose and the days are entered.', ['@birds' => $birds]);
     }
-    if (!$all_male && $treatment['birds_until'] < $until) {
+    $females = array_filter($treatment['targets'], fn (AssetInterface $target) => $target->bundle() === 'animal' && $target->get('sex')->value === 'F');
+    $some_male = !$all_male && count($females) < count($treatment['targets']);
+    if ($some_male && $treatment['birds_until'] !== NULL && $treatment['birds_until'] < $until) {
       return $this->t('Don’t sell @birds before @day, or @male if they are male.', [
         '@birds' => $birds,
         '@day' => $this->free($until),
