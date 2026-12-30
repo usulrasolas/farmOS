@@ -103,7 +103,7 @@ class DailyRound extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__reminders']],
       ];
     }
-    $today = $this->summary->today();
+    $today = $this->summary->today() + $this->summary->averages();
     if ($groups = $this->feedGroups->load()) {
       $form['feed'] = [
         '#type' => 'fieldset',
@@ -270,7 +270,7 @@ class DailyRound extends QuickFormBase {
           '#title' => $this->formatPlural(
             $difference['counts'],
             'Band check? @flock: @recorded on record, but the last count was @counted',
-            'Band check? @flock: @recorded on record, but the last @count counts average @counted',
+            'Band check? @flock: @recorded on record, but @count counts average @counted',
             [
               '@flock' => $flock->label(),
               '@recorded' => array_sum($this->register->total($flock, $now, $now)),
@@ -318,6 +318,8 @@ class DailyRound extends QuickFormBase {
     }
 
     $card['count'] = $this->numberField($this->t('Birds, about'), ['flocks', $id, 'count']);
+    $card['average'] = $this->todayLine(RoundSummary::averageKey($id), $today);
+    $card['average']['#attributes']['class'][] = 'daily-round__average';
     $problem = ['flocks', $id, 'problem'];
     $card['problem'] = [
       '#type' => 'details',

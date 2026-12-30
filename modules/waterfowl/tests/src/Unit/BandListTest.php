@@ -100,6 +100,8 @@ class BandListTest extends UnitTestCase {
     $this->assertSame(5.0, (float) CountMath::shortfall([5], 0, 2));
     // Birds already known to be missing explain the difference.
     $this->assertNull(CountMath::shortfall([2, 4, 3], 3, 2));
+    // More counts don't make the limit smaller: 2.3 > 2.
+    $this->assertNull(CountMath::shortfall(array_fill(0, 20, 2), 0, 2));
     // More birds than are on record.
     $this->assertSame(-5.0, (float) CountMath::shortfall([-5], 0, 2));
     $this->assertNull(CountMath::shortfall([], 4, 2));

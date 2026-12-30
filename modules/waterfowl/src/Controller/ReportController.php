@@ -9,6 +9,7 @@ use Drupal\Component\Render\MarkupInterface;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
+use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\HatchMath;
@@ -32,6 +33,7 @@ class ReportController extends ControllerBase {
     protected FlockList $flockList,
     protected Holds $holds,
     protected TimeInterface $time,
+    protected BirdRegister $register,
   ) {}
 
   /**
@@ -222,10 +224,7 @@ class ReportController extends ControllerBase {
       $rows[] = [
         $row['flock'] ? $row['flock']->label() : $this->t('Not in a flock'),
         $row['birds'],
-        $row['count'] === NULL ? '–' : $this->t('about @count, @day', [
-          '@count' => $row['count'],
-          '@day' => Holds::day($row['counted']) === Holds::day($now) ? $this->t('today') : date('M j', $row['counted']),
-        ]),
+        $this->counted($row, $now),
       ];
     }
     if (count($rows) > 1) {
@@ -234,7 +233,7 @@ class ReportController extends ControllerBase {
     $losses = $this->reports->losses($from, $now);
     $open = $this->reports->openDeaths();
     return $this->card('birds', $this->t('Birds'), [
-      'table' => $rows ? $this->table([$this->t('Flock'), $this->t('On record'), $this->t('Last count')], $rows) : [],
+      'table' => $rows ? $this->table([$this->t('Flock'), $this->t('On record'), $this->t('Average count')], $rows) : [],
       'empty' => $total ? [] : $this->text($this->t('No birds are on record yet. Add them on the <a href=":url">Birds</a> form.', [':url' => $this->form('birds')])),
       'losses' => [
         'title' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Losses, @period', ['@period' => $period])],
@@ -250,10 +249,31 @@ class ReportController extends ControllerBase {
         [':url' => $this->form('birds')],
       )) : [],
       'how' => $this->how([
-        $this->t('On record = birds with a band + head counts of young without bands.'),
-        $counted ? $this->t('The last count is an estimate. It never changes the records.') : $this->t('Counts from the daily round are estimates, and never change the records.'),
+        $this->t('On record = birds with a band + head counts of birds without bands.'),
+        $counted ? $this->formatPlural(
+          $this->register->setting('count_days'),
+          'Average count = on record + the average of (count − on record when it was counted), for all counts of the last day. So a sale or a death doesn’t make older counts wrong. It never changes the records.',
+          'Average count = on record + the average of (count − on record when it was counted), for all counts of the last @count days. So a sale or a death doesn’t make older counts wrong. It never changes the records.',
+        ) : $this->t('Counts from the daily round are estimates, and never change the records.'),
         $this->t('Losses are what was entered as died or missing. A bird that came back isn’t a loss. Birds that were sold are under Sales.'),
       ]),
+    ]);
+  }
+
+  /**
+   * Write the average count of a flock, or the last one if that is older.
+   */
+  protected function counted(array $row, int $now): MarkupInterface|string {
+    if ($average = $row['average']) {
+      return $this->formatPlural($average['counts'], 'about @average, 1 count', 'about @average, @count counts, @low to @high', [
+        '@average' => round($average['average']),
+        '@low' => $average['low'],
+        '@high' => $average['high'],
+      ]);
+    }
+    return $row['count'] === NULL ? '–' : $this->t('about @count, on @day', [
+      '@count' => $row['count'],
+      '@day' => Holds::day($row['counted']) === Holds::day($now) ? $this->t('today') : date('M j', $row['counted']),
     ]);
   }
 

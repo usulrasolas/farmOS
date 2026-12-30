@@ -190,3 +190,15 @@ function farm_waterfowl_post_update_purchases() {
     \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition('log'), ['farm_waterfowl']);
   }
 }
+
+/**
+ * Set how many days of head counts are averaged.
+ */
+function farm_waterfowl_post_update_running_average() {
+  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+  if ($config->get('count_days') === NULL) {
+    $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
+    $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
+    $config->set('count_days', $defaults['count_days'])->save();
+  }
+}

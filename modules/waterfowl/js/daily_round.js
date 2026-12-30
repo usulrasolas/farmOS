@@ -291,7 +291,9 @@
     function showToday(today) {
       shownDay = new Date().toDateString();
       form.querySelectorAll('[data-today]').forEach((element) => {
-        element.textContent = today[element.dataset.today] ?? '';
+        const key = element.dataset.today;
+        // An average isn't of one day, so it stays until there is a new one.
+        element.textContent = today[key] ?? (key.startsWith('count-') ? element.textContent : '');
       });
     }
 

@@ -315,6 +315,52 @@ class UnbandedTest extends WaterfowlTestBase {
   }
 
   /**
+   * Every count of a day is kept, and they are averaged.
+   */
+  public function testRunningAverage(): void {
+    $now = \Drupal::time()->getCurrentTime();
+    $id = $this->ducks->id();
+    $register = \Drupal::service(BirdRegister::class);
+    $count = fn (int $number, int $ago) => $this->save(['timestamp' => $now - $ago, 'flocks' => [$id => ['count' => (string) $number]]], RoundRecorder::class);
+    $average = fn () => $register->average($this->ducks, $now);
+    $this->assertNull($average());
+
+    // Without any birds on record it is the plain average: (50 + 52) ÷ 2.
+    $count(50, 9 * 3600);
+    $count(52, 8 * 3600);
+    $this->assertEquals(['average' => 51, 'low' => 50, 'high' => 52, 'counts' => 2, 'recorded' => 0], $average());
+
+    // The number is entered, so the counts before it are over.
+    $this->setNumber(52, 6 * 3600);
+    $this->assertNull($average());
+
+    // Two people count in one day, and 10 birds are sold in between:
+    // 42 + ((50 − 52) + (51 − 52) + (39 − 42)) ÷ 3 = 40.
+    $count(50, 5 * 3600);
+    $sam = $this->createUser([], 'Sam', TRUE);
+    $lee = \Drupal::currentUser()->getAccount();
+    $this->setCurrentUser($sam);
+    $count(51, 4 * 3600);
+    $this->setCurrentUser($lee);
+    $this->save(['timestamp' => $now - 3 * 3600, 'sale' => ['birds' => ['number' => '10', 'flock' => $id]]], SaleRecorder::class);
+    $count(39, 2 * 3600);
+    $this->assertEquals(['average' => 40, 'low' => 39, 'high' => 41, 'counts' => 3, 'recorded' => 42], $average());
+    $this->assertCount(5, $this->roundLogs());
+    $summary = \Drupal::service(RoundSummary::class);
+    $this->assertSame(["count-$id" => 'Average: about 40, from 3 counts (39 to 41). On record: 42.'], $summary->averages());
+    // Counts from late yesterday aren't in it just after midnight.
+    if (date('Y-m-d', $now) === date('Y-m-d', $now - 4 * 3600)) {
+      $this->assertMatchesRegularExpression('/about 51 birds at \d+:\d\d [AP]M by Sam · about 39 birds at \d+:\d\d [AP]M$/', $summary->today()["flock-$id"]);
+    }
+
+    // The counts don't change the records.
+    $this->assertSame([0, 42], $this->total());
+    // Five days after the first two of them, only the last is left.
+    $later = $now + 5 * 86400 - 3 * 3600;
+    $this->assertSame(1, $register->average($this->ducks, $later)['counts']);
+  }
+
+  /**
    * The forms show the numbers, and where to choose a flock.
    */
   public function testForms(): void {

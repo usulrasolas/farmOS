@@ -113,8 +113,9 @@ class FlockReports {
    * @return array
    *   Arrays in order of name, with the keys flock (NULL for birds in no
    *   flock, which come last), birds, count (the last estimated count, or
-   *   NULL) and counted (when that was). A flock without birds on record is in
-   *   it only if it was counted.
+   *   NULL), counted (when that was) and average (from BirdRegister::average(),
+   *   or NULL). A flock without birds on record is in it only if it was
+   *   counted.
    */
   public function birds(array $flocks, int $now): array {
     $totals = $this->register->totals($now);
@@ -122,7 +123,7 @@ class FlockReports {
     foreach ($totals as $id => $birds) {
       $flock = $id ? $this->outermost($this->entityTypeManager->getStorage('asset')->load($id)) : NULL;
       $key = (int) $flock?->id();
-      $rows[$key] ??= ['flock' => $flock, 'birds' => 0, 'count' => NULL, 'counted' => NULL];
+      $rows[$key] ??= ['flock' => $flock, 'birds' => 0, 'count' => NULL, 'counted' => NULL, 'average' => NULL];
       $rows[$key]['birds'] += $birds;
     }
     foreach ($flocks as $flock) {
@@ -131,6 +132,7 @@ class FlockReports {
         $rows[$flock->id()] ??= ['flock' => $flock, 'birds' => 0];
         $rows[$flock->id()]['count'] = (int) array_sum($this->amounts($log, [RoundRecorder::COUNT]));
         $rows[$flock->id()]['counted'] = (int) $log->get('timestamp')->value;
+        $rows[$flock->id()]['average'] = $this->register->average($flock, $now);
       }
     }
     uasort($rows, fn (array $a, array $b) => [!$a['flock'], (string) $a['flock']?->label()] <=> [!$b['flock'], (string) $b['flock']?->label()]);

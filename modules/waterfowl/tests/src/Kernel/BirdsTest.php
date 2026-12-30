@@ -514,7 +514,7 @@ class BirdsTest extends WaterfowlTestBase {
 
     // Each count is compared with what was on record at that time.
     $this->record(['change' => ['bands' => '1 to 10', 'what' => 'sold']]);
-    $this->assertEquals(['short' => 3, 'counted' => 57, 'counts' => 3], $difference());
+    $this->assertEquals(['short' => 3, 'counted' => 47, 'counts' => 3], $difference());
     $this->assertSame([50, 0], $this->total($this->calls));
 
     // After a check that finds which three are gone, their absence is no news.

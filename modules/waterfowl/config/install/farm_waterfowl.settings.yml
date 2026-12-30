@@ -39,6 +39,8 @@ band_colors:
 # Weeks after the hatch, and days after each "Not yet", to ask about banding.
 band_weeks: 9
 band_again_days: 7
+# Days of counts that the running average is made of.
+count_days: 5
 # How many birds a single daily count is usually off by.
 count_error: 2
 # Eggs older than this many days are never sold.

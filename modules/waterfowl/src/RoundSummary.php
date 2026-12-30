@@ -6,6 +6,7 @@ namespace Drupal\farm_waterfowl;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\log\Entity\LogInterface;
 
@@ -24,6 +25,8 @@ class RoundSummary {
     protected FeedGroups $feedGroups,
     protected TimeInterface $time,
     protected BirdRegister $register,
+    protected FlockList $flockList,
+    protected AccountInterface $currentUser,
   ) {}
 
   /**
@@ -31,6 +34,13 @@ class RoundSummary {
    */
   public static function flockKey(int|string $id): string {
     return "flock-$id";
+  }
+
+  /**
+   * Get the line for the average count of a flock.
+   */
+  public static function averageKey(int|string $id): string {
+    return "count-$id";
   }
 
   /**
@@ -83,13 +93,42 @@ class RoundSummary {
         $key = $flocks && $flocks[0]->bundle() === 'group' ? self::flockKey($flocks[0]->id()) : NULL;
       }
       if ($key !== NULL) {
-        $parts[$key][] = (string) $this->t('@what at @time', [
+        $values = [
           '@what' => $this->what($log),
           '@time' => date('g:i A', (int) $log->get('timestamp')->value),
-        ]);
+        ];
+        // Several people can do rounds, so say who did the ones of others.
+        $owner = $log->getOwner();
+        $parts[$key][] = (string) ($owner && $owner->id() && $owner->id() != $this->currentUser->id()
+          ? $this->t('@what at @time by @name', $values + ['@name' => $owner->getDisplayName()])
+          : $this->t('@what at @time', $values));
       }
     }
     return array_map(fn (array $list) => (string) $this->t('Saved today: @list', ['@list' => implode(' · ', $list)]), $parts);
+  }
+
+  /**
+   * Write one line for each flock with its running average of head counts.
+   *
+   * @return string[]
+   *   The lines, keyed by averageKey().
+   */
+  public function averages(): array {
+    $now = $this->time->getCurrentTime();
+    $lines = [];
+    foreach ($this->flockList->load() as ['flock' => $flock]) {
+      if ($average = $this->register->average($flock, $now)) {
+        $values = [
+          '@average' => round($average['average']),
+          '@low' => $average['low'],
+          '@high' => $average['high'],
+          '@recorded' => $average['recorded'],
+        ];
+        $line = (string) $this->formatPlural($average['counts'], 'Average: about @average, from 1 count.', 'Average: about @average, from @count counts (@low to @high).', $values);
+        $lines[self::averageKey($flock->id())] = $line . ($average['recorded'] ? ' ' . $this->t('On record: @recorded.', $values) : '');
+      }
+    }
+    return $lines;
   }
 
   /**
