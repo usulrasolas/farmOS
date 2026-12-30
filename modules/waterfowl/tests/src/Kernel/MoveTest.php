@@ -363,6 +363,48 @@ class MoveTest extends WaterfowlTestBase {
   }
 
   /**
+   * Places that were added elsewhere in farmOS can be used, whatever the types.
+   */
+  public function testPlaces(): void {
+    $types = \Drupal::entityTypeManager()->getStorage('structure_type');
+    $types->create(['id' => 'coop', 'label' => 'Coop'])->save();
+    $coop = Asset::create(['type' => 'structure', 'structure_type' => 'coop', 'name' => 'Goose coop']);
+    $coop->save();
+    $old = Asset::create(['type' => 'structure', 'structure_type' => 'coop', 'name' => 'Old coop', 'archived' => TRUE]);
+    $old->save();
+    $this->assertSame(['Call duck pen', 'Goose coop'], array_values(array_map(
+      fn (AssetInterface $place) => $place->label(),
+      \Drupal::service(Places::class)->load(),
+    )));
+    $flock = ['who' => "flock:{$this->ducks->id()}"];
+    $this->move(20, $flock + ['place' => $coop->id(), 'home' => '1']);
+    $this->assertSame('Goose coop', $this->where($this->bird('1')));
+
+    // New places are of the type "other", unless that was removed.
+    $types->load('other')->delete();
+    $this->move(10, $flock + ['new_place' => 'Pond']);
+    $this->assertSame('Pond', $this->where($this->ducks));
+    $types->load('coop')->delete();
+    $this->assertStringContainsString('needs a structure type', $this->refused(5, $flock + ['new_place' => 'Field']));
+  }
+
+  /**
+   * The update works if structures are in use already, and can run again.
+   */
+  public function testUpdate(): void {
+    $manager = \Drupal::entityDefinitionUpdateManager();
+    $manager->uninstallFieldStorageDefinition($manager->getFieldStorageDefinition(Places::HOME, 'asset'));
+    $coop = Asset::create(['type' => 'structure', 'structure_type' => 'other', 'name' => 'Goose coop']);
+    $coop->save();
+    require_once dirname(__DIR__, 3) . '/farm_waterfowl.post_update.php';
+    farm_waterfowl_post_update_flock_homes();
+    farm_waterfowl_post_update_flock_homes();
+    $this->assertSame('Goose coop', Asset::load($coop->id())?->label());
+    $this->move(10, ['who' => "flock:{$this->ducks->id()}", 'place' => $coop->id(), 'home' => '1']);
+    $this->assertEquals([$this->ducks->id()], array_keys(\Drupal::service(Places::class)->residents($coop)));
+  }
+
+  /**
    * Adults without bands are a number, which stays the same in all.
    */
   public function testUnbanded(): void {

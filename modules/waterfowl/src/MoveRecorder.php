@@ -11,6 +11,7 @@ use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_group\GroupMembershipInterface;
+use Drupal\farm_structure\FarmStructureHelper;
 use Drupal\log\Entity\LogInterface;
 
 /**
@@ -176,9 +177,14 @@ class MoveRecorder extends BirdRecorder {
       if (!$this->entityTypeManager->getAccessControlHandler('asset')->createAccess('structure', $this->currentUser)) {
         $this->refuse($this->t('You may not add places. Pick one from the list.'));
       }
+      // The types can be changed in the settings, so "other" can be gone.
+      $types = array_keys(FarmStructureHelper::structureTypeOptions());
+      if (!$types) {
+        $this->refuse($this->t('A new place needs a structure type, and there are none. Add one in the farmOS settings, or pick a place from the list.'));
+      }
       return Asset::create([
         'type' => 'structure',
-        'structure_type' => 'other',
+        'structure_type' => in_array('other', $types, TRUE) ? 'other' : reset($types),
         'name' => $name,
         'is_location' => TRUE,
         'is_fixed' => TRUE,
