@@ -208,6 +208,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
   -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat; mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
 }
 
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-move::before {
+  -webkit-mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat; mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat;
+}
+
 html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-log-typefarm-log-waterfowl-sale::before {
   -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
 }
@@ -272,6 +276,18 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
   -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat; mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
 }
 
+.admin-item:has(> a[href$="/quick/move"]) .admin-item__title::before,
+.ddo-page-move h1.page-title::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat; mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat;
+}
+
 .waterfowl-links__link::before {
   content: "";
   flex: none;
@@ -300,6 +316,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 
 .waterfowl-links__link--birds::before {
   -webkit-mask: url("../icons/duckling.svg?v=c4dc45b9") center / contain no-repeat; mask: url("../icons/duckling.svg?v=c4dc45b9") center / contain no-repeat;
+}
+
+.waterfowl-links__link--move::before {
+  -webkit-mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat; mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat;
 }
 
 .waterfowl-links__link--band-check::before {

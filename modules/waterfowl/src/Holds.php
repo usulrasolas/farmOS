@@ -18,7 +18,8 @@ use Drupal\log\Entity\LogInterface;
  * Eggs are recorded for a flock, so nobody knows which bird laid one. The eggs
  * that a flock lays on a day are therefore held if any treated bird was in it
  * that day. Eggs of a goose pair count as eggs of the geese too, because an egg
- * that can't be matched to a nest is recorded for the geese.
+ * that can't be matched to a nest is recorded for the geese. A treated bird
+ * that is kept where another flock lives also holds the eggs of that flock.
  *
  * A bird is held only if it was treated itself, or was in a treated flock at
  * some time from the first to the last dose.
@@ -44,6 +45,7 @@ class Holds {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected GroupMembershipInterface $groupMembership,
     protected TimeInterface $time,
+    protected Places $places,
     protected BirdRegister $register,
   ) {}
 
@@ -231,18 +233,94 @@ class Holds {
       }
       $times = [$treatment['from'], ...$this->moveTimes($bird, $treatment['from'], $now)];
       foreach ($times as $i => $time) {
-        $from = max($treatment['start'], self::day($time));
-        $left = isset($times[$i + 1]) ? self::day($times[$i + 1]) : NULL;
-        $end = match (TRUE) {
-          $left === NULL => $until,
-          $until === NULL => $left,
-          default => min($left, $until),
-        };
+        [$from, $end] = $this->span($treatment, $time, $times[$i + 1] ?? NULL);
         if ($end !== NULL && $end < $from) {
           continue;
         }
         foreach ($this->above($bird, $time) as $flock) {
           $lines["{$flock->id()}|$from|$end"] = ['flock' => $flock, 'from' => $from, 'until' => $end];
+        }
+      }
+    }
+    return [...array_values($lines), ...$this->shared($treatment, $birds, $now)];
+  }
+
+  /**
+   * Get the days on which eggs are held because of where a bird was.
+   *
+   * @return array
+   *   The first and the last day. The day it left counts too. The last day is
+   *   NULL if there is no end yet.
+   */
+  protected function span(array $treatment, int $time, ?int $left): array {
+    $until = $treatment['eggs_until'];
+    $left = $left === NULL ? NULL : self::day($left);
+    return [
+      max($treatment['start'], self::day($time)),
+      $left === NULL || $until === NULL ? $left ?? $until : min($left, $until),
+    ];
+  }
+
+  /**
+   * List the flocks whose eggs are held because treated birds were with them.
+   *
+   * These are birds that were moved to another flock's place without joining
+   * that flock. Who is there can change with every move of any bird or flock,
+   * so this looks again at each of those times.
+   *
+   * @param array $treatment
+   *   The treatment.
+   * @param \Drupal\asset\Entity\AssetInterface[] $birds
+   *   Treated birds, keyed by ID. More are added if they were moved.
+   * @param int $now
+   *   The current time.
+   *
+   * @return array
+   *   Arrays with the keys flock, from and until.
+   */
+  protected function shared(array $treatment, array $birds, int $now): array {
+    $until = $treatment['eggs_until'];
+    $to = $until === NULL ? $now : min($now, (int) strtotime("$until 23:59:59"));
+    $movements = $this->moves(NULL, 0, $to, 'is_movement');
+    if (!$movements) {
+      return [];
+    }
+    $flocks = array_filter(Places::byId($treatment['targets']), fn (AssetInterface $target) => $target->bundle() === 'group');
+    // Birds that were moved by themselves. The others are where their flock is.
+    $alone = [];
+    foreach ($movements as $move) {
+      foreach ($move->get('asset')->referencedEntities() as $asset) {
+        if ($asset->bundle() === 'animal' && !isset($alone[$asset->id()])) {
+          $alone[$asset->id()] = TRUE;
+          if (!isset($birds[$asset->id()]) && $this->isTreated($asset, $treatment)) {
+            $birds[$asset->id()] = $asset;
+          }
+        }
+      }
+    }
+    $times = array_map(fn (LogInterface $log) => (int) $log->get('timestamp')->value, $movements + $this->moves(NULL, $treatment['from'], $to));
+    $times = array_filter($times, fn (int $time) => $time > $treatment['from']);
+    sort($times);
+    $times = array_values(array_unique([$treatment['from'], ...$times]));
+
+    $lines = [];
+    $known = [];
+    foreach ($flocks + $birds as $id => $asset) {
+      if ($asset->bundle() === 'animal' && $this->isMale($asset)) {
+        continue;
+      }
+      // The line that is still going on for each flock.
+      $open = [];
+      foreach ($times as $i => $time) {
+        $key = isset($alone[$id]) ? "$id|$time" : implode(',', array_keys($this->places->flocks($asset, $time))) . "|$time";
+        $known[$key] ??= $this->places->sharedWith($asset, $time);
+        [$from, $end] = $this->span($treatment, $time, $times[$i + 1] ?? NULL);
+        $open = array_intersect_key($open, $known[$key]);
+        foreach ($known[$key] as $flock_id => $flock) {
+          $open[$flock_id] ??= "$flock_id|$from";
+          $line = $lines[$open[$flock_id]] ?? ['flock' => $flock, 'from' => $from, 'until' => $end];
+          $line['until'] = HoldMath::later($line['until'], $end);
+          $lines[$open[$flock_id]] = $line;
         }
       }
     }
@@ -320,14 +398,16 @@ class Holds {
   /**
    * Load the logs that changed the flock of an animal, or of any, after a time.
    *
+   * With is_movement as the field, those are the logs that changed the place.
+   *
    * @return \Drupal\log\Entity\LogInterface[]
    *   The logs, oldest first.
    */
-  protected function moves(?AssetInterface $animal, int $after, int $to): array {
+  protected function moves(?AssetInterface $animal, int $after, int $to, string $field = 'is_group_assignment'): array {
     $storage = $this->entityTypeManager->getStorage('log');
     $query = $storage->getQuery()
       ->accessCheck(FALSE)
-      ->condition('is_group_assignment', 1)
+      ->condition($field, 1)
       ->condition('status', 'done')
       ->condition('timestamp', $after, '>=')
       ->condition('timestamp', $to, '<=')

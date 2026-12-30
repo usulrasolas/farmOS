@@ -10,6 +10,7 @@ declare(strict_types=1);
 use Drupal\Component\Serialization\Yaml;
 use Drupal\farm_waterfowl\BandList;
 use Drupal\farm_waterfowl\BirdRegister;
+use Drupal\farm_waterfowl\Places;
 
 /**
  * Install what recording feed needs.
@@ -217,5 +218,18 @@ function farm_waterfowl_post_update_running_average() {
     $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
     $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
     $config->set('count_days', $defaults['count_days'])->save();
+  }
+}
+
+/**
+ * Install what moving flocks and birds needs.
+ */
+function farm_waterfowl_post_update_flock_homes() {
+  \Drupal::service('module_installer')->install(['farm_structure']);
+  $fields = \Drupal::service('entity_field.manager');
+  $fields->clearCachedFieldDefinitions();
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  if (!$manager->getFieldStorageDefinition(Places::HOME, 'asset')) {
+    $manager->installFieldStorageDefinition(Places::HOME, 'asset', 'farm_waterfowl', $fields->getFieldStorageDefinitions('asset')[Places::HOME]);
   }
 }
