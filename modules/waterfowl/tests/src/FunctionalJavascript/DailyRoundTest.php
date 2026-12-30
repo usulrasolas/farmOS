@@ -64,6 +64,13 @@ class DailyRoundTest extends FarmWebDriverTestBase {
   }
 
   /**
+   * Check the state of every message, which a theme uses to style them.
+   */
+  protected function assertStates(string ...$states): void {
+    $this->assertSame($states, $this->getSession()->evaluateScript("Array.from(document.querySelectorAll('.daily-round__status > div'), (line) => line.className.replace('daily-round__line--', ''))"));
+  }
+
+  /**
    * Get the value of the table egg box.
    */
   protected function eggValue(): string {
@@ -93,6 +100,38 @@ class DailyRoundTest extends FarmWebDriverTestBase {
     $this->saveEggs('12');
     $this->waitForStatus('Saved 1 record');
     $this->assertSame(2, $this->logCount());
+  }
+
+  /**
+   * Each message says which state it is about.
+   */
+  public function testMessageStates(): void {
+    $this->saveEggs('');
+    $this->waitForStatus('Nothing to save yet');
+    $this->assertStates('info');
+    $this->saveEggs('12');
+    $this->waitForStatus('Saved 1 record');
+    $this->assertStates('saved');
+    $this->saveEggs('x');
+    $this->waitForStatus('Not saved');
+    $this->assertStates('error');
+    $this->getSession()->getPage()->fillField($this->eggs, '5');
+    $this->getSession()->getPage()->pressButton('Change it');
+    $this->waitForStatus('Save what is in the form first');
+    $this->assertStates('info', 'error');
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus('What you typed earlier');
+    $this->assertStates('info', 'error');
+    $this->setNetwork('() => new Promise(() => {})');
+    $this->saveEggs('6');
+    $this->waitForStatus('Saving');
+    $this->assertStates('sending', 'error');
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus('Saved 1 record');
+    $this->setNetwork("() => Promise.reject(new TypeError('offline'))");
+    $this->saveEggs('7');
+    $this->waitForStatus('kept on this phone');
+    $this->assertStates('waiting', 'error');
   }
 
   /**
