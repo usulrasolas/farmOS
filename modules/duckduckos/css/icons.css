@@ -20,14 +20,6 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
   -webkit-mask: url("../icons/band-check.svg") center / contain no-repeat; mask: url("../icons/band-check.svg") center / contain no-repeat;
 }
 
-html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-medicine::before {
-  -webkit-mask: url("../icons/medicine.svg") center / contain no-repeat; mask: url("../icons/medicine.svg") center / contain no-repeat;
-}
-
-html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-quickfarm-quick-sales::before {
-  -webkit-mask: url("../icons/sales.svg") center / contain no-repeat; mask: url("../icons/sales.svg") center / contain no-repeat;
-}
-
 html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-locations::before {
   -webkit-mask: url("../icons/pond.svg") center / contain no-repeat; mask: url("../icons/pond.svg") center / contain no-repeat;
 }
@@ -72,10 +64,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 .ddo-page-daily-round h1.page-title::before {
   content: "";
   display: inline-block;
-  width: 1.6em;
-  height: 1.4em;
+  width: 1.4em;
+  height: 1em;
   margin-inline-end: 0.35em;
-  vertical-align: -0.3em;
+  vertical-align: -0.1em;
   background: var(--ddo-accent);
   -webkit-mask: url("../icons/call-duck.svg") center / contain no-repeat; mask: url("../icons/call-duck.svg") center / contain no-repeat;
 }
@@ -84,10 +76,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 .ddo-page-incubation h1.page-title::before {
   content: "";
   display: inline-block;
-  width: 1.6em;
-  height: 1.4em;
+  width: 1.4em;
+  height: 1em;
   margin-inline-end: 0.35em;
-  vertical-align: -0.3em;
+  vertical-align: -0.1em;
   background: var(--ddo-accent);
   -webkit-mask: url("../icons/hatching.svg") center / contain no-repeat; mask: url("../icons/hatching.svg") center / contain no-repeat;
 }
@@ -96,10 +88,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 .ddo-page-birds h1.page-title::before {
   content: "";
   display: inline-block;
-  width: 1.6em;
-  height: 1.4em;
+  width: 1.4em;
+  height: 1em;
   margin-inline-end: 0.35em;
-  vertical-align: -0.3em;
+  vertical-align: -0.1em;
   background: var(--ddo-accent);
   -webkit-mask: url("../icons/duckling.svg") center / contain no-repeat; mask: url("../icons/duckling.svg") center / contain no-repeat;
 }
@@ -108,36 +100,12 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 .ddo-page-band-check h1.page-title::before {
   content: "";
   display: inline-block;
-  width: 1.6em;
-  height: 1.4em;
+  width: 1.4em;
+  height: 1em;
   margin-inline-end: 0.35em;
-  vertical-align: -0.3em;
+  vertical-align: -0.1em;
   background: var(--ddo-accent);
   -webkit-mask: url("../icons/band-check.svg") center / contain no-repeat; mask: url("../icons/band-check.svg") center / contain no-repeat;
-}
-
-.admin-item:has(> a[href$="/quick/medicine"]) .admin-item__title::before,
-.ddo-page-medicine h1.page-title::before {
-  content: "";
-  display: inline-block;
-  width: 1.6em;
-  height: 1.4em;
-  margin-inline-end: 0.35em;
-  vertical-align: -0.3em;
-  background: var(--ddo-accent);
-  -webkit-mask: url("../icons/medicine.svg") center / contain no-repeat; mask: url("../icons/medicine.svg") center / contain no-repeat;
-}
-
-.admin-item:has(> a[href$="/quick/sales"]) .admin-item__title::before,
-.ddo-page-sales h1.page-title::before {
-  content: "";
-  display: inline-block;
-  width: 1.6em;
-  height: 1.4em;
-  margin-inline-end: 0.35em;
-  vertical-align: -0.3em;
-  background: var(--ddo-accent);
-  -webkit-mask: url("../icons/sales.svg") center / contain no-repeat; mask: url("../icons/sales.svg") center / contain no-repeat;
 }
 
 .ddo-goose > legend > .fieldset__label::before {
