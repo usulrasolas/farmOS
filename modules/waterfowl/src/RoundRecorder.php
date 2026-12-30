@@ -22,7 +22,10 @@ use Drupal\log\Entity\LogInterface;
  *   'id' => 'a UUID that is new for each round',
  *   'timestamp' => 1767052800,
  *   'feed' => [
- *     (key from FeedGroups) => '40.5',
+ *     (key from FeedGroups) => [
+ *       ['amount' => '40.5', 'type' => 'Waterfowl'],
+ *       ['amount' => '5', 'type' => 'Scratch'],
+ *     ],
  *   ],
  *   'flocks' => [
  *     (flock asset ID) => [
@@ -98,6 +101,9 @@ class RoundRecorder extends RecorderBase {
       foreach ($entries as $entry) {
         array_push($logs, ...$this->createLogs($entry, $timestamp));
       }
+      if ($feed) {
+        $this->feedGroups->remember(array_map(fn (array $entry) => array_column($entry['rows'], 'type', 'row'), array_column($feed, NULL, 'key')));
+      }
       return $logs;
     });
   }
@@ -109,8 +115,8 @@ class RoundRecorder extends RecorderBase {
    *   The round, as described on this class. Only feed and flocks are checked.
    *
    * @return array
-   *   An array with two lists. The arrays in "feed" have the keys group and
-   *   amount. Those in "flocks" have the keys flock, eggs, count and problem.
+   *   An array with two lists. The arrays in "feed" have the keys key, group
+   *   and rows. Those in "flocks" have the keys flock, eggs, count and problem.
    *
    * @throws \Drupal\farm_waterfowl\InvalidRoundException
    */
@@ -147,34 +153,48 @@ class RoundRecorder extends RecorderBase {
   }
 
   /**
-   * Read the feed amounts, without the ones that were left blank.
+   * Read the feed, without the rows that have no amount.
+   *
+   * The form shows the feed used last as already picked, so a feed without an
+   * amount doesn't mean that anything was fed.
    */
-  protected function feed(mixed $amounts): array {
+  protected function feed(mixed $feed): array {
     $groups = $this->feedGroups->load();
-    $feed = [];
-    foreach (is_array($amounts) ? $amounts : [] as $key => $amount) {
-      $amount = is_string($amount) ? trim($amount) : $amount;
-      if ($amount === NULL || $amount === '') {
-        continue;
+    $feeds = $this->feedGroups->feeds();
+    $entries = [];
+    foreach (is_array($feed) ? $feed : [] as $key => $rows) {
+      // Older pages sent only an amount.
+      foreach (is_array($rows) ? $rows : [['amount' => $rows]] as $row => $values) {
+        $amount = is_array($values) ? $values['amount'] ?? NULL : $values;
+        $type = is_array($values) ? $values['type'] ?? '' : '';
+        $amount = is_string($amount) ? trim($amount) : $amount;
+        if ($amount === NULL || $amount === '') {
+          continue;
+        }
+        if (!isset($groups[$key]) || ($type !== '' && !in_array($type, $feeds, TRUE))) {
+          $this->refuse($this->t('The feed settings changed after this was entered. Reload the page and enter this feed again: @feed', [
+            '@feed' => implode(' ', array_filter([$amount, $type], fn (mixed $value) => is_scalar($value) && $value !== '')),
+          ]));
+        }
+        if (!is_string($amount) || !preg_match('/^(\d{1,5}(\.\d{0,3})?|\.\d{1,3})$/D', $amount)) {
+          $this->refuse($this->t('Feed for @group must be a number from 0 to @max, such as 12.5.', [
+            '@group' => $groups[$key]['name'],
+            '@max' => self::MAX_NUMBER,
+          ]));
+        }
+        if ($type === '') {
+          $this->refuse($this->t('Pick which feed @group had.', ['@group' => $groups[$key]['name']]));
+        }
+        $entries[$key] ??= ['key' => $key, 'group' => $groups[$key], 'rows' => []];
+        $entries[$key]['rows'][] = [
+          'row' => $row,
+          'type' => $type,
+          // Tidy up amounts such as 007, 12. and .50.
+          'amount' => rtrim(rtrim(sprintf('%.3F', (float) $amount), '0'), '.'),
+        ];
       }
-      if (!isset($groups[$key])) {
-        $this->refuse($this->t('The feed settings changed after this was entered. Reload the page and enter this feed again: @amount', [
-          '@amount' => is_scalar($amount) ? $amount : '?',
-        ]));
-      }
-      if (!is_string($amount) || !preg_match('/^(\d{1,5}(\.\d{0,3})?|\.\d{1,3})$/D', $amount)) {
-        $this->refuse($this->t('Feed for @group must be a number from 0 to @max, such as 12.5.', [
-          '@group' => $groups[$key]['name'],
-          '@max' => self::MAX_NUMBER,
-        ]));
-      }
-      $feed[] = [
-        'group' => $groups[$key],
-        // Tidy up amounts such as 007, 12. and .50.
-        'amount' => rtrim(rtrim(sprintf('%.3F', (float) $amount), '0'), '.'),
-      ];
     }
-    return $feed;
+    return array_values($entries);
   }
 
   /**
@@ -206,20 +226,24 @@ class RoundRecorder extends RecorderBase {
    * Create the log for one feeding group.
    */
   protected function createFeedLog(array $entry, int $timestamp): LogInterface {
-    ['group' => $group, 'amount' => $amount] = $entry;
-    $fraction = Fraction::createFromDecimal($amount);
-    $quantity = $this->createQuantity([
-      'type' => 'material',
-      'measure' => FeedGroups::UNITS[$group['unit']] ?? 'count',
-      'label' => 'Feed',
-      'value' => [
-        'numerator' => $fraction->getNumerator(),
-        'denominator' => $fraction->getDenominator(),
-      ],
-      'units' => $group['unit'],
-      'material_type' => $group['feed'] === '' ? [] : [$this->createOrLoadTerm($group['feed'], 'material_type')],
-    ]);
-    return $this->saveLog('input', rtrim("Feed: {$group['name']}, $amount {$group['unit']} {$group['feed']}"), $group['flocks'], $timestamp, [$quantity]);
+    ['group' => $group, 'rows' => $rows] = $entry;
+    $quantities = [];
+    foreach ($rows as ['type' => $type, 'amount' => $amount]) {
+      $fraction = Fraction::createFromDecimal($amount);
+      $quantities[] = $this->createQuantity([
+        'type' => 'material',
+        'measure' => FeedGroups::UNITS[$group['unit']] ?? 'count',
+        'label' => 'Feed',
+        'value' => [
+          'numerator' => $fraction->getNumerator(),
+          'denominator' => $fraction->getDenominator(),
+        ],
+        'units' => $group['unit'],
+        'material_type' => [$this->createOrLoadTerm($type, 'material_type')],
+      ]);
+    }
+    $summary = implode(', ', array_map(fn (array $row) => "{$row['amount']} {$group['unit']} {$row['type']}", $rows));
+    return $this->saveLog('input', "Feed: {$group['name']}, $summary", $group['flocks'], $timestamp, $quantities);
   }
 
   /**

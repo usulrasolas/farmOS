@@ -87,10 +87,19 @@ class DailyRound extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed']],
       ];
       foreach ($groups as $key => $group) {
-        $form['feed'][$key] = $this->numberField($group['name'], ['feed', $key]);
-        $form['feed'][$key]['#description'] = $group['feed'] === '' ? $group['unit'] : $this->t('@unit of @feed', ['@unit' => $group['unit'], '@feed' => $group['feed']]);
-        $form['feed'][$key]['#description_display'] = 'before';
-        $form['feed'][$key]['#attributes']['inputmode'] = 'decimal';
+        $form['feed'][$key] = [
+          '#type' => 'fieldset',
+          '#title' => $group['name'],
+          '#attributes' => ['class' => ['daily-round__member']],
+          'first' => $this->feedFields($group, $key, 0),
+          'more' => [
+            '#type' => 'details',
+            '#title' => $this->t('Second feed'),
+            '#open' => ($group['last'][1] ?? '') !== '',
+            '#attributes' => ['class' => ['daily-round__more']],
+            'second' => $this->feedFields($group, $key, 1),
+          ],
+        ];
       }
     }
     $form['flocks'] = ['#tree' => TRUE];
@@ -119,6 +128,30 @@ class DailyRound extends QuickFormBase {
       'loginUrl' => Url::fromRoute('user.login', [], ['query' => ['destination' => '/quick/daily_round']])->toString(),
     ];
     return $form;
+  }
+
+  /**
+   * Build the boxes for one feed of a feeding group.
+   *
+   * The feed that the group had last is already picked. PHP makes the key an
+   * integer when it happens to have no letters.
+   */
+  protected function feedFields(array $group, int|string $key, int $row): array {
+    $feeds = $this->feedGroups->feeds();
+    $amount = $this->numberField($this->t('Amount, @unit', ['@unit' => $group['unit']]), ['feed', $key, $row, 'amount']);
+    $amount['#attributes']['inputmode'] = 'decimal';
+    return [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['daily-round__feeding']],
+      'amount' => $amount,
+      'type' => [
+        '#type' => 'select',
+        '#title' => $this->t('Feed'),
+        '#options' => ['' => $this->t('Pick a feed')] + array_combine($feeds, $feeds),
+        '#default_value' => $group['last'][$row] ?? '',
+        '#parents' => ['feed', $key, $row, 'type'],
+      ],
+    ];
   }
 
   /**

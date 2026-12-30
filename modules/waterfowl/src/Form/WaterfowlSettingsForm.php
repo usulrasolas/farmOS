@@ -51,8 +51,16 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       }
     }
 
+    $form['feeds'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Feeds'),
+      '#description' => $this->t('One on each line. These are the feeds to pick from on the daily round.'),
+      '#default_value' => implode("\n", $this->config('farm_waterfowl.settings')->get('feeds') ?? []),
+      '#rows' => 6,
+      '#required' => TRUE,
+    ];
     $form['help'] = [
-      '#markup' => '<p>' . $this->t('Each feeding group gets one feed box on the daily round. Put flocks that eat together in the same group. To add another group, fill in the last one and save. To remove a group, untick all its flocks.') . '</p>',
+      '#markup' => '<p>' . $this->t('Each feeding group gets its own feed boxes on the daily round. Put flocks that eat together in the same group. To add another group, fill in the last one and save. To remove a group, untick all its flocks.') . '</p>',
     ];
     $form['feed_groups'] = ['#tree' => TRUE];
     $groups = $this->config('farm_waterfowl.settings')->get('feed_groups') ?? [];
@@ -65,13 +73,6 @@ class WaterfowlSettingsForm extends ConfigFormBase {
           '#title' => $this->t('Flocks that eat together'),
           '#options' => $flocks,
           '#default_value' => array_intersect($group['flocks'] ?? [], array_keys($flocks)),
-        ],
-        'feed' => [
-          '#type' => 'textfield',
-          '#title' => $this->t('Feed'),
-          '#description' => $this->t('For example, layer pellets. Leave it blank if it varies.'),
-          '#default_value' => $group['feed'] ?? '',
-          '#maxlength' => 100,
         ],
         'unit' => [
           '#type' => 'select',
@@ -126,6 +127,20 @@ class WaterfowlSettingsForm extends ConfigFormBase {
   }
 
   /**
+   * Get the submitted feeds, without blank lines and repeats.
+   */
+  protected function submittedFeeds(FormStateInterface $form_state): array {
+    $feeds = [];
+    foreach (preg_split('/\R/u', $form_state->getValue('feeds')) as $feed) {
+      $feed = trim($feed);
+      if ($feed !== '') {
+        $feeds[mb_strtolower($feed)] ??= $feed;
+      }
+    }
+    return array_values($feeds);
+  }
+
+  /**
    * List the places that eggs could be put in.
    */
   protected function locations(): array {
@@ -167,7 +182,6 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       if ($flocks) {
         $groups[$delta] = [
           'flocks' => $flocks,
-          'feed' => trim($group['feed']),
           'unit' => $group['unit'],
         ];
       }
@@ -180,11 +194,16 @@ class WaterfowlSettingsForm extends ConfigFormBase {
    */
   public function validateForm(array &$form, FormStateInterface $form_state) {
     parent::validateForm($form, $form_state);
+    foreach ($this->submittedFeeds($form_state) as $feed) {
+      if (mb_strlen($feed) > 100) {
+        $form_state->setErrorByName('feeds', $this->t('The name of a feed can have up to 100 characters.'));
+      }
+    }
     $seen = [];
     foreach ($this->submittedGroups($form_state) as $delta => $group) {
-      $same = json_encode([$group['flocks'], mb_strtolower($group['feed'])]);
+      $same = json_encode($group['flocks']);
       if (isset($seen[$same])) {
-        $form_state->setErrorByName("feed_groups][$delta][feed", $this->t('Another group has the same flocks and the same feed.'));
+        $form_state->setErrorByName("feed_groups][$delta][flocks", $this->t('Another group has the same flocks.'));
       }
       $seen[$same] = TRUE;
     }
@@ -206,6 +225,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $this->config('farm_waterfowl.settings')
+      ->set('feeds', $this->submittedFeeds($form_state))
       ->set('feed_groups', array_values($this->submittedGroups($form_state)))
       ->set('breeds', array_values($this->submittedBreeds($form_state)))
       ->set('incubators', array_map(intval(...), array_values(array_filter($form_state->getValue('incubators') ?: []))))

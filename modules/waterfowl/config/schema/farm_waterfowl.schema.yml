@@ -2,6 +2,12 @@ farm_waterfowl.settings:
   type: config_object
   label: 'Waterfowl settings'
   mapping:
+    feeds:
+      type: sequence
+      label: 'Feeds'
+      sequence:
+        type: string
+        label: 'Feed'
     feed_groups:
       type: sequence
       label: 'Feeding groups'
@@ -15,9 +21,6 @@ farm_waterfowl.settings:
             sequence:
               type: integer
               label: 'Asset ID'
-          feed:
-            type: string
-            label: 'Feed type'
           unit:
             type: string
             label: 'Unit'

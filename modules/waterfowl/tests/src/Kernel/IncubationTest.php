@@ -380,7 +380,7 @@ class IncubationTest extends WaterfowlTestBase {
     // Rows that a test leaves out keep their old values, so start without any.
     $this->config('farm_waterfowl.settings')->set('breeds', [])->save();
     $submit = function (array $breeds) {
-      $form_state = (new FormState())->setValues(['feed_groups' => [], 'breeds' => $breeds]);
+      $form_state = (new FormState())->setValues(['feeds' => 'Scratch', 'feed_groups' => [], 'breeds' => $breeds]);
       \Drupal::formBuilder()->submitForm(WaterfowlSettingsForm::class, $form_state);
       return $form_state->getErrors();
     };

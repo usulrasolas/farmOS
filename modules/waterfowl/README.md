@@ -18,7 +18,8 @@ It doesn't change any other farmOS module.
    Eggs that can't be matched to a pair go in the flock's own boxes.
 4. To record feed, open **Setup > Settings > Waterfowl**
    (`/farm/settings/waterfowl`) and add a feeding group for each set of flocks
-   that eat together. Each group has a feed and a unit, and gets one feed box.
+   that eat together, with the unit you measure in. The same page has the list of
+   feeds to pick from.
 5. Open **Quick forms > Daily round** (`/quick/daily_round`).
 
 The daily round needs permission to create harvest and observation logs, and to see assets,
@@ -29,9 +30,14 @@ Incubation needs permission to create incubation logs, egg batches and animals, 
 
 Every box is optional. A blank saves nothing. A typed zero is saved as zero.
 
+The feed each group had last is already picked, so on most days only the amount
+is typed. The feed can be changed for any round. "Second feed" is for a round
+where a group gets two, such as pellets and scratch. A picked feed without an
+amount saves nothing.
+
 | Entry | Log | Status |
 | --- | --- | --- |
-| Feed | One input log per feeding group, naming every flock in it | Done |
+| Feed | One input log per feeding group, naming every flock in it, with one quantity per feed | Done |
 | Table, hatching and cracked eggs | One harvest log per flock, with one quantity per grade | Done |
 | Birds, about | Observation log with an estimated count | Done |
 | Problem | Observation log with the Priority flag | Pending, so it stays open until somebody closes it |
@@ -44,7 +50,7 @@ Feed for flocks that eat together is known only as a total, so feed per dozen eg
 can be worked out for the feeding group and not for one flock in it. Feed logs
 don't reduce a feed inventory.
 
-If the feeding groups change, a phone that still has the old page open can't
+If the feeds or the feeding groups change, a phone that still has the old page open can't
 save its feed amount under the new settings. The user is asked to enter it again.
 
 ## Incubation
