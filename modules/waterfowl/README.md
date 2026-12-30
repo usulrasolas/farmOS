@@ -121,6 +121,11 @@ move to the hatcher, H the hatch date and E the days in the **Early** column:
 - If E > 0, the hatch shows from H − E − 1 as a date to start watching from, which is
   H − E, with H as the usual day.
 - The hatch stays until it is recorded without **More may still hatch**.
+- Each batch has one line. Lockdown gives way to the hatch on H − E, and the line then
+  says that the eggs weren't moved yet.
+
+The one that started first is on top. Reminders beyond the first three are folded
+away, on the daily round together with promises and bands.
 
 For example, goose eggs set on March 1 have L = March 28, H = March 31 and E = 2, so
 watching starts on March 29.

@@ -12,6 +12,7 @@ use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\farm_waterfowl\HatchReminders;
+use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -24,6 +25,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   admin_label: new TranslatableMarkup('Waterfowl links'),
 )]
 class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInterface {
+
+  use ReminderListTrait;
 
   public function __construct(
     array $configuration,
@@ -63,13 +66,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       '#attributes' => ['class' => ['waterfowl-links']],
       '#attached' => ['library' => ['farm_waterfowl/links']],
     ];
-    if ($reminders = $this->hatchReminders->build()) {
-      $build['reminders'] = [
-        '#theme' => 'item_list',
-        '#items' => $reminders,
-        '#attributes' => ['class' => ['waterfowl-links__reminders']],
-      ];
-    }
+    $build += $this->reminderLists($this->hatchReminders->build(), 'waterfowl-links__reminders');
     // The reminders change with the day, also when nothing is saved.
     $cache = (new CacheableMetadata())->setCacheMaxAge(0);
     // A quick form that was turned off has no route.
