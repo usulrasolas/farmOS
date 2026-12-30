@@ -248,7 +248,16 @@ class FlockReports {
     if ($labels) {
       $query->condition('quantity.entity.label', $labels, 'IN');
     }
-    return $storage->loadMultiple($query->execute());
+    $logs = $storage->loadMultiple($query->execute());
+    // Load all quantities at once. Otherwise each log would load its own.
+    $revisions = [];
+    foreach ($logs as $log) {
+      array_push($revisions, ...array_filter(array_column($log->get('quantity')->getValue(), 'target_revision_id')));
+    }
+    if ($revisions) {
+      $this->entityTypeManager->getStorage('quantity')->loadMultipleRevisions($revisions);
+    }
+    return $logs;
   }
 
   /**

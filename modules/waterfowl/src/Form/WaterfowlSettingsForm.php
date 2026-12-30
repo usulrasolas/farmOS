@@ -95,9 +95,11 @@ class WaterfowlSettingsForm extends ConfigFormBase {
 
     $form['breeds'] = [
       '#type' => 'table',
+      '#attributes' => ['class' => ['waterfowl-breeds']],
+      '#attached' => ['library' => ['farm_waterfowl/settings']],
       '#caption' => $this->t('Breeds and the days when each step is due. The day the eggs are set is day 0. Changes apply to eggs set from then on. To remove a breed, blank its name.'),
       '#header' => [
-        ['data' => $this->t('Breed'), 'style' => 'min-width: 13rem'],
+        $this->t('Breed'),
         $this->t('Candle'),
         $this->t('To hatcher'),
         $this->t('Hatch'),

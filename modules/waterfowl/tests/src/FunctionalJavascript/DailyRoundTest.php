@@ -152,7 +152,7 @@ class DailyRoundTest extends FarmWebDriverTestBase {
   public function testNoConnection(): void {
     $this->setNetwork("() => Promise.reject(new TypeError('offline'))");
     $this->saveEggs('12');
-    $this->waitForStatus('1 round is kept on this phone');
+    $this->waitForStatus('What you saved is kept on this phone');
     $this->assertSame(0, $this->logCount());
 
     $this->drupalGet('quick/daily_round');
@@ -166,7 +166,7 @@ class DailyRoundTest extends FarmWebDriverTestBase {
   public function testLostAnswer(): void {
     $this->setNetwork("(url, options) => window.realFetch(url, options).then((response) => { if (options.method === 'POST') { throw new TypeError('lost'); } return response; })");
     $this->saveEggs('12');
-    $this->waitForStatus('1 round is kept on this phone');
+    $this->waitForStatus('What you saved is kept on this phone');
     $this->assertSame(1, $this->logCount());
 
     $this->setNetwork('window.realFetch');
@@ -305,7 +305,7 @@ class DailyRoundTest extends FarmWebDriverTestBase {
       }
     }
     $this->saveEggs('12');
-    $this->waitForStatus('1 round is kept on this phone');
+    $this->waitForStatus('What you saved is kept on this phone');
     $this->assertSession()->linkExists('Log in to send it');
     $this->assertSame(0, $this->logCount());
   }

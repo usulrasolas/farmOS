@@ -11,3 +11,8 @@
 .hatch-results :is(th, td) {
   padding-inline: 0.375rem;
 }
+
+/* Without this a name gets one word on each line. */
+.hatch-results :is(th, td):first-child {
+  min-width: 9rem;
+}

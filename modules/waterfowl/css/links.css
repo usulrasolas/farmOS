@@ -1,0 +1,23 @@
+/**
+ * @file
+ * Links on the dashboard. Each is as large as a thumb.
+ */
+
+.waterfowl-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem;
+}
+
+.waterfowl-links__link {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  padding-inline: 0.75rem;
+  border: 2px solid var(--gin-color-primary, #4b2e83);
+  border-radius: 8px;
+  background: var(--gin-bg-layer, #fff);
+  color: var(--gin-color-primary, #4b2e83);
+  font-weight: 600;
+  text-decoration: none;
+}

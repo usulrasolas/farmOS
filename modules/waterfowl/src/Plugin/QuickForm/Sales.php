@@ -217,9 +217,12 @@ class Sales extends QuickFormBase {
       ],
       'holds' => [
         '#theme' => 'item_list',
-        '#items' => array_map(fn ($line) => $this->t('On hold: @what', ['@what' => $line]), $promise['holds']),
+        '#items' => [
+          ...$promise['gone'],
+          ...array_map(fn ($line) => $this->t('On hold: @what', ['@what' => $line]), $promise['holds']),
+        ],
         '#attributes' => ['class' => ['daily-round__reminders', 'daily-round__holds']],
-        '#access' => (bool) $promise['holds'],
+        '#access' => $promise['gone'] || $promise['holds'],
       ],
       'status' => [
         '#type' => 'radios',

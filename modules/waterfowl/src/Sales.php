@@ -46,6 +46,7 @@ class Sales {
     protected ConfigFactoryInterface $configFactory,
     protected TimeInterface $time,
     protected Holds $holds,
+    protected BirdRegister $register,
   ) {}
 
   /**
@@ -119,8 +120,9 @@ class Sales {
    * Load what was promised and not handed over yet, with the first due on top.
    *
    * @return array
-   *   Arrays with the keys log and holds, keyed by log ID. The holds are lines
-   *   about what couldn't be handed over today.
+   *   Arrays with the keys log, holds and gone, keyed by log ID. The holds are
+   *   lines about what couldn't be handed over today, and gone has lines about
+   *   birds that there are not enough of any more.
    */
   public function promised(): array {
     $storage = $this->entityTypeManager->getStorage('log');
@@ -133,6 +135,8 @@ class Sales {
       ->execute();
     $today = Holds::day($this->time->getCurrentTime());
     $promised = [];
+    // What is left after the promises that are due earlier, by asset ID.
+    $left = [];
     foreach ($storage->loadMultiple($ids) as $id => $log) {
       $assets = $log->get('asset')->referencedEntities();
       $promised[$id] = [
@@ -140,9 +144,46 @@ class Sales {
         'holds' => self::isEggs($log)
           ? $this->eggHolds($this->oldest($today), $today, reset($assets) ?: NULL)
           : $this->birdHolds($assets, $today),
+        'gone' => self::isEggs($log) ? [] : $this->gone($log, $assets, $left),
       ];
     }
     return $promised;
+  }
+
+  /**
+   * Say which promised birds are gone, or were promised to someone else too.
+   *
+   * @param \Drupal\log\Entity\LogInterface $log
+   *   The promise.
+   * @param \Drupal\asset\Entity\AssetInterface[] $birds
+   *   The banded birds, or the young that a number was promised of.
+   * @param int[] $left
+   *   How many are left by asset ID, which this promise is taken off.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
+   *   One line for each bird or group of young.
+   */
+  protected function gone(LogInterface $log, array $birds, array &$left): array {
+    $lines = [];
+    $young = $log->get('sale_item')->value === 'young';
+    foreach ($birds as $bird) {
+      $id = $bird->id();
+      $have = match (TRUE) {
+        (bool) $bird->get('archived')->value => 0,
+        $young => $this->register->read($bird, $this->time->getCurrentTime())['number'],
+        default => 1,
+      };
+      $left[$id] = ($left[$id] ?? $have) - ($young ? self::amounts($log)[0] : 1);
+      if ($left[$id] < 0) {
+        $values = ['@bird' => $bird->label(), '@number' => $have];
+        $lines[] = match (TRUE) {
+          !$have => $this->t('@bird is no longer on record', $values),
+          $young => $this->t('Not enough left: there are @number of @bird, for all promises together', $values),
+          default => $this->t('@bird is promised to someone else first', $values),
+        };
+      }
+    }
+    return $lines;
   }
 
   /**
