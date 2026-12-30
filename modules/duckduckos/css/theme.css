@@ -177,3 +177,19 @@ body[data-toolbar-menu="open"] .toolbar-logo::after {
 .block-farm-powered-by-block a {
   color: var(--gin-color-primary);
 }
+
+/*
+ * Band color pickers. A plum radio button or outline beside a color dot would
+ * read as a purple band, so these use the text color instead of plum.
+ */
+html body[data-gin-accent] :is(.birds__colors, .band-check__colors, .birds__more-button) {
+  --gin-color-primary: var(--gin-color-title);
+  --gin-color-primary-hover: var(--gin-color-title);
+  --gin-color-primary-active: var(--gin-color-title);
+  --gin-color-primary-light: var(--gin-bg-layer2);
+  --gin-color-primary-light-hover: var(--gin-bg-layer2);
+}
+
+html body .band-check__colors .button[aria-pressed="true"] {
+  outline-color: var(--gin-color-title);
+}
