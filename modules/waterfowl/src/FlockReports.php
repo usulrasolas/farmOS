@@ -1,0 +1,302 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\farm_waterfowl;
+
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\asset\Entity\AssetInterface;
+use Drupal\farm_group\GroupMembershipInterface;
+use Drupal\log\Entity\LogInterface;
+
+/**
+ * Adds up what was recorded, for the reports.
+ *
+ * Nothing here is stored. It all comes from the logs, so correcting a log
+ * corrects the report. The amounts are found by their quantity labels.
+ */
+class FlockReports {
+
+  /**
+   * The outermost flock of each asset that was looked up.
+   */
+  protected array $outermost = [];
+
+  public function __construct(
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected GroupMembershipInterface $groupMembership,
+    protected AccountInterface $currentUser,
+    protected FeedGroups $feedGroups,
+    protected BirdRegister $register,
+    protected EggBatches $eggBatches,
+  ) {}
+
+  /**
+   * Add up the eggs of each flock by day.
+   *
+   * The eggs of a goose pair count for the flock that the pair is in now.
+   *
+   * @return array
+   *   Arrays keyed by flock ID, in order of name. "name" is the flock, "days"
+   *   has the eggs by day, and "nests" has the same two keys for each pair and
+   *   for eggs that were recorded for the flock itself. The key 0 is for eggs
+   *   of no flock, or of several.
+   */
+  public function eggs(int $from, int $to): array {
+    $flocks = [];
+    foreach ($this->logs('harvest', array_values(RoundRecorder::GRADES), $from, $to) as $log) {
+      $assets = $log->get('asset')->referencedEntities();
+      $nest = count($assets) === 1 ? $assets[0] : NULL;
+      $flock = $nest ? $this->outermost($nest) : NULL;
+      $id = (int) $flock?->id();
+      $eggs = array_sum($this->amounts($log, array_values(RoundRecorder::GRADES)));
+      $day = Holds::day((int) $log->get('timestamp')->value);
+      $flocks[$id] ??= ['name' => (string) $flock?->label(), 'days' => [], 'nests' => []];
+      $flocks[$id]['nests'][(int) $nest?->id()] ??= ['name' => (string) $nest?->label(), 'days' => []];
+      $this->add($flocks[$id]['days'], $day, $eggs);
+      $this->add($flocks[$id]['nests'][(int) $nest?->id()]['days'], $day, $eggs);
+    }
+    uasort($flocks, $this->byName(...));
+    foreach ($flocks as &$flock) {
+      uasort($flock['nests'], $this->byName(...));
+    }
+    return $flocks;
+  }
+
+  /**
+   * Add up the feed of each set of flocks that ate together.
+   *
+   * @return array
+   *   Arrays in order of name. "name" is the flocks, "unit" the unit, "days"
+   *   the amount by day, and "feeds" the amount by feed, most first. Different
+   *   units can't be added up, so they are apart.
+   */
+  public function feed(int $from, int $to): array {
+    $groups = [];
+    foreach ($this->logs('input', [RoundRecorder::FEED], $from, $to) as $log) {
+      $names = [];
+      foreach ($log->get('asset')->referencedEntities() as $flock) {
+        $names[$flock->id()] = (string) $flock->label();
+      }
+      $ids = array_keys($names);
+      sort($ids);
+      $day = Holds::day((int) $log->get('timestamp')->value);
+      foreach ($log->get('quantity')->referencedEntities() as $quantity) {
+        if ($quantity->get('label')->value !== RoundRecorder::FEED) {
+          continue;
+        }
+        $unit = (string) $quantity->get('units')->entity?->label();
+        $feed = $quantity->hasField('material_type') ? (string) $quantity->get('material_type')->entity?->label() : '';
+        $amount = (float) $quantity->get('value')->decimal;
+        $key = implode(',', $ids) . "|$unit";
+        $groups[$key] ??= [
+          'name' => $names ? $this->feedGroups->joinNames(array_values($names)) : '',
+          'unit' => $unit,
+          'days' => [],
+          'feeds' => [],
+        ];
+        $this->add($groups[$key]['days'], $day, $amount);
+        $this->add($groups[$key]['feeds'], $feed, $amount);
+      }
+    }
+    uasort($groups, $this->byName(...));
+    foreach ($groups as &$group) {
+      arsort($group['feeds']);
+    }
+    return array_values($groups);
+  }
+
+  /**
+   * Count the birds that are on record now, by flock.
+   *
+   * @return array
+   *   Arrays in order of name, with the keys flock (NULL for birds in no
+   *   flock, which come last), birds, count (the last estimated count, or
+   *   NULL) and counted (when that was). A flock without birds on record is in
+   *   it only if it was counted.
+   */
+  public function birds(array $flocks, int $now): array {
+    $totals = $this->register->totals($now);
+    $rows = [];
+    foreach ($totals as $id => $birds) {
+      $flock = $id ? $this->outermost($this->entityTypeManager->getStorage('asset')->load($id)) : NULL;
+      $key = (int) $flock?->id();
+      $rows[$key] ??= ['flock' => $flock, 'birds' => 0, 'count' => NULL, 'counted' => NULL];
+      $rows[$key]['birds'] += $birds;
+    }
+    foreach ($flocks as $flock) {
+      $log = $this->lastCount($flock, $now);
+      if ($log) {
+        $rows[$flock->id()] ??= ['flock' => $flock, 'birds' => 0];
+        $rows[$flock->id()]['count'] = (int) array_sum($this->amounts($log, [RoundRecorder::COUNT]));
+        $rows[$flock->id()]['counted'] = (int) $log->get('timestamp')->value;
+      }
+    }
+    uasort($rows, fn (array $a, array $b) => [!$a['flock'], (string) $a['flock']?->label()] <=> [!$b['flock'], (string) $b['flock']?->label()]);
+    return array_values($rows);
+  }
+
+  /**
+   * Load the last log with an estimated count of a flock.
+   */
+  protected function lastCount(AssetInterface $flock, int $now): ?LogInterface {
+    $storage = $this->entityTypeManager->getStorage('log');
+    $ids = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', 'observation')
+      ->condition('status', 'done')
+      ->condition('asset.target_id', $flock->id())
+      ->condition('quantity.entity.label', RoundRecorder::COUNT)
+      ->condition('timestamp', $now, '<=')
+      ->sort('timestamp', 'DESC')
+      ->sort('id', 'DESC')
+      ->range(0, 1)
+      ->execute();
+    return $ids ? $storage->load(reset($ids)) : NULL;
+  }
+
+  /**
+   * Count the birds that died or went missing.
+   *
+   * A banded bird counts only if that log is still the last word on it. So a
+   * bird that came back, or that was found dead after it went missing, isn't
+   * counted twice or by mistake.
+   *
+   * @return int[]
+   *   Numbers with the keys died and missing.
+   */
+  public function losses(int $from, int $to): array {
+    $losses = ['died' => 0, 'missing' => 0];
+    foreach ($losses as $fate => $number) {
+      $label = BirdRecorder::FATES[$fate];
+      foreach ($this->logs('observation', [$label], $from, $to) as $log) {
+        if (!$log->get('is_group_assignment')->value) {
+          // Young without bands, which are only a number.
+          $losses[$fate] += array_sum($this->amounts($log, [$label]));
+          continue;
+        }
+        foreach ($log->get('asset')->referencedEntities() as $bird) {
+          if ($bird->get('archived')->value && $this->groupMembership->getGroupAssignmentLog($bird, $to)?->id() === $log->id()) {
+            $losses[$fate]++;
+          }
+        }
+      }
+    }
+    return array_map(intval(...), $losses);
+  }
+
+  /**
+   * Count the deaths that a daily round reported and nobody closed yet.
+   */
+  public function openDeaths(): int {
+    return (int) $this->entityTypeManager->getStorage('log')->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', 'observation')
+      ->condition('status', 'pending')
+      ->condition('quick', 'daily_round')
+      ->condition('name', RoundRecorder::DIED . ':', 'STARTS_WITH')
+      ->count()
+      ->execute();
+  }
+
+  /**
+   * Load the batches that finished hatching.
+   */
+  public function hatches(int $from, int $to): array {
+    return array_filter($this->eggBatches->finished(), fn (array $batch) => $batch['hatched_on'] >= $from && $batch['hatched_on'] <= $to);
+  }
+
+  /**
+   * Add up what was sold and handed over, by kind.
+   *
+   * @return array
+   *   Arrays keyed by kind, with the keys number, cents, sales and unpriced
+   *   (how many of those sales have no price).
+   */
+  public function sales(int $from, int $to): array {
+    $kinds = [];
+    foreach ($this->logs(Sales::TYPE, NULL, $from, $to) as $log) {
+      [$number, $price] = Sales::amounts($log);
+      $kind = (string) $log->get('sale_item')->value;
+      $kinds[$kind] ??= ['number' => 0, 'cents' => 0, 'sales' => 0, 'unpriced' => 0];
+      $kinds[$kind]['number'] += $number;
+      // Whole cents, so that adding them up is exact.
+      $kinds[$kind]['cents'] += (int) round(100 * (float) $price);
+      $kinds[$kind]['sales']++;
+      $kinds[$kind]['unpriced'] += (int) ($price === NULL);
+    }
+    return $kinds;
+  }
+
+  /**
+   * Load done logs that the user may see, with one of some quantity labels.
+   *
+   * @return \Drupal\log\Entity\LogInterface[]
+   *   The logs, oldest first.
+   */
+  protected function logs(string $type, ?array $labels, int $from, int $to): array {
+    $storage = $this->entityTypeManager->getStorage('log');
+    $query = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', $type)
+      ->condition('status', 'done')
+      ->condition('timestamp', $from, '>=')
+      ->condition('timestamp', $to, '<=')
+      ->sort('timestamp')
+      ->sort('id');
+    if ($labels) {
+      $query->condition('quantity.entity.label', $labels, 'IN');
+    }
+    return $storage->loadMultiple($query->execute());
+  }
+
+  /**
+   * Add an amount to a total, which starts when there is something to add.
+   */
+  protected function add(array &$totals, string $key, float $amount): void {
+    $totals[$key] = ($totals[$key] ?? 0) + $amount;
+  }
+
+  /**
+   * Get the amounts of a log that have one of some labels.
+   */
+  protected function amounts(LogInterface $log, array $labels): array {
+    $amounts = [];
+    foreach ($log->get('quantity')->referencedEntities() as $quantity) {
+      if (in_array($quantity->get('label')->value, $labels, TRUE)) {
+        $amounts[] = (float) $quantity->get('value')->decimal;
+      }
+    }
+    return $amounts;
+  }
+
+  /**
+   * Get the outermost flock that something is in now.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface|null
+   *   The flock. A group in no other group is its own flock. NULL if there is
+   *   none.
+   */
+  protected function outermost(AssetInterface $asset): ?AssetInterface {
+    if (!array_key_exists($asset->id(), $this->outermost)) {
+      $flock = $asset->bundle() === 'group' ? $asset : NULL;
+      $seen = [$asset->id() => TRUE];
+      $next = $asset;
+      while (($groups = $this->groupMembership->getGroup($next)) && !isset($seen[reset($groups)->id()])) {
+        $flock = $next = reset($groups);
+        $seen[$next->id()] = TRUE;
+      }
+      $this->outermost[$asset->id()] = $flock;
+    }
+    return $this->outermost[$asset->id()];
+  }
+
+  /**
+   * Compare two arrays by name, with a blank name last.
+   */
+  protected function byName(array $a, array $b): int {
+    return [$a['name'] === '', $a['name']] <=> [$b['name'] === '', $b['name']];
+  }
+
+}

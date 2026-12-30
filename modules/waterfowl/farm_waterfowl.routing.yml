@@ -51,6 +51,14 @@ farm_waterfowl.hatches:
   requirements:
     _permission: 'access asset collection,access log collection'
 
+farm_waterfowl.reports:
+  path: '/farm/waterfowl/reports'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\ReportController::report'
+    _title: 'Flock reports'
+  requirements:
+    _permission: 'access asset collection,access log collection'
+
 farm_waterfowl.settings:
   path: '/farm/settings/waterfowl'
   defaults:

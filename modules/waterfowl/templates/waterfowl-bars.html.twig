@@ -1,0 +1,20 @@
+{#
+/**
+ * @file
+ * A small bar chart where a missing entry looks different from a zero.
+ *
+ * Available variables:
+ * - label: What the chart shows, for a screen reader.
+ * - bars: One item for each bar, with title (when, and how much), height (in
+ *   percent, or NULL without an entry).
+ * - start, top, end: The text under the chart.
+ */
+#}
+<div class="waterfowl-bars" role="img" aria-label="{{ label }}">
+  {% for bar in bars %}
+    <span class="waterfowl-bars__slot{{ bar.height is null ? ' waterfowl-bars__slot--none' }}" title="{{ bar.title }}">
+      {%- if bar.height is not null %}<span class="waterfowl-bars__bar" style="height: {{ bar.height }}%"></span>{% endif -%}
+    </span>
+  {% endfor %}
+</div>
+<div class="waterfowl-bars__ends"><span>{{ start }}</span><span>{{ top }}</span><span>{{ end }}</span></div>

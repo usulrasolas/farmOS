@@ -1,5 +1,5 @@
 name: Waterfowl
-description: Phone-friendly daily round, incubation, banding, medicine and sales forms for waterfowl flocks.
+description: Phone-friendly daily round, incubation, banding, medicine and sales forms, and reports, for waterfowl flocks.
 type: module
 package: farmOS Contrib
 core_version_requirement: ^11

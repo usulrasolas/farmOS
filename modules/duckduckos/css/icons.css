@@ -20,6 +20,10 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
   -webkit-mask: url("../icons/band-check.svg?v=3c59f3c5") center / contain no-repeat; mask: url("../icons/band-check.svg?v=3c59f3c5") center / contain no-repeat;
 }
 
+html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-waterfowl-reports::before {
+  -webkit-mask: url("../icons/report.svg?v=0daf7eac") center / contain no-repeat; mask: url("../icons/report.svg?v=0daf7eac") center / contain no-repeat;
+}
+
 html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-locations::before {
   -webkit-mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat; mask: url("../icons/pond.svg?v=39c6f4d6") center / contain no-repeat;
 }
@@ -150,4 +154,40 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
   vertical-align: -0.25rem;
   background: var(--ddo-accent);
   -webkit-mask: url("../icons/feed.svg?v=6c0cb7fd") center / contain no-repeat; mask: url("../icons/feed.svg?v=6c0cb7fd") center / contain no-repeat;
+}
+
+.ddo-page-reports h1.page-title::before,
+.flock-reports__card > h2::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+  background: var(--ddo-accent);
+  -webkit-mask: url("../icons/report.svg?v=0daf7eac") center / contain no-repeat; mask: url("../icons/report.svg?v=0daf7eac") center / contain no-repeat;
+}
+
+.flock-reports__card--holds > h2::before {
+  -webkit-mask: url("../icons/alert.svg?v=379eb47f") center / contain no-repeat; mask: url("../icons/alert.svg?v=379eb47f") center / contain no-repeat;
+}
+
+.flock-reports__card--eggs > h2::before {
+  -webkit-mask: url("../icons/eggs-group.svg?v=3545c92e") center / contain no-repeat; mask: url("../icons/eggs-group.svg?v=3545c92e") center / contain no-repeat;
+}
+
+.flock-reports__card--feed > h2::before {
+  -webkit-mask: url("../icons/feed.svg?v=6c0cb7fd") center / contain no-repeat; mask: url("../icons/feed.svg?v=6c0cb7fd") center / contain no-repeat;
+}
+
+.flock-reports__card--birds > h2::before {
+  -webkit-mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat; mask: url("../icons/flock.svg?v=7e3d23bd") center / contain no-repeat;
+}
+
+.flock-reports__card--hatches > h2::before {
+  -webkit-mask: url("../icons/hatching.svg?v=611bd7b0") center / contain no-repeat; mask: url("../icons/hatching.svg?v=611bd7b0") center / contain no-repeat;
+}
+
+.flock-reports__card--sales > h2::before {
+  -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
 }

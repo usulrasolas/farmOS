@@ -11,6 +11,8 @@ Adds quick forms that are laid out for a phone:
   sold yet.
 - **Sales** records eggs, ducklings and adult stock that were sold or promised.
 
+**Flock reports** adds up what was recorded, on one page.
+
 It doesn't change any other farmOS module.
 
 ## Setting up
@@ -305,6 +307,47 @@ other sale, because a treatment can have started since.
 [farmOS Ledger](https://www.drupal.org/project/farm_ledger) also has a sale log, but
 it doesn't know about flocks, head counts or holds, and it has to be installed
 separately. The log type here has its own ID, so both can be used on one site.
+
+## Flock reports
+
+Open **Flock reports** in the menu (`/farm/waterfowl/reports`). It shows the last 7
+days, 30 days, 13 weeks or 12 months, up to today. The 12 months are calendar months,
+and the last one ends today. Anything on hold because of a medicine shows on top.
+
+Nothing is stored for the reports. They are worked out from the logs each time, so
+correcting a log corrects the report. They rely on the quantity labels, so keep those
+when editing a log.
+
+### A missing day is not a zero
+
+With R the days in the period that have an entry, and x(d) the eggs or feed on day d:
+
+- Average a day = Σ x(d) ÷ |R|, with the sum over the days in R
+
+For example, 30 eggs on Monday, nothing entered on Tuesday, a typed zero on Wednesday
+and 36 on Thursday give (30 + 0 + 36) ÷ 3 = 22 a day. Counting Tuesday as zero would
+give 16.5. This example is one of the tests. The page always shows |R| beside the
+average, and a day without an entry is grey in the chart. A bar for a week or a month
+is the same average over its own days.
+
+This is a fair average if the days that were missed are like the others. For feed it
+also needs each entry to be the feed of that day. Filling a feeder for three days and
+entering it once makes the average three times too high.
+
+### What each part counts
+
+| Part | What is added up |
+| --- | --- |
+| Eggs | Table, hatching and cracked eggs in done harvest logs. Eggs of a pair count for the flock that the pair is in now |
+| Feed | Done input logs, by the set of flocks that ate together. Units are kept apart |
+| Birds on record | Birds with a band + head counts of young without bands, now |
+| Last count | The last estimate from a daily round. It is only shown, and never added up |
+| Died, Missing | What was entered on the Birds form or a band check. For a banded bird, only if nothing happened to it since, so a bird that came back isn't a loss |
+| Hatches | Batches whose hatch finished in the period, with the same rates as Hatch results |
+| Sales | Done sales. Promises count when they are handed over. Income is what was entered, without costs. Birds that were sold before the Sales form existed have no sale log, so they aren't in it |
+
+Feed per dozen eggs isn't shown. For flocks that eat together it would be one number
+for all of them, and it is only right if both feed and eggs are entered every day.
 
 ## Why a round is never lost or saved twice
 

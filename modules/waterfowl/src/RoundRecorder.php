@@ -61,6 +61,16 @@ class RoundRecorder extends RecorderBase {
   public const string COUNT = 'Estimated birds';
 
   /**
+   * Quantity label of the feed.
+   */
+  public const string FEED = 'Feed';
+
+  /**
+   * How the name of a reported death starts.
+   */
+  public const string DIED = 'Died';
+
+  /**
    * Kinds of problem.
    */
   public const array PROBLEMS = ['died', 'sick', 'other'];
@@ -238,7 +248,7 @@ class RoundRecorder extends RecorderBase {
       $quantities[] = $this->createQuantity([
         'type' => 'material',
         'measure' => FeedGroups::UNITS[$group['unit']] ?? 'count',
-        'label' => 'Feed',
+        'label' => self::FEED,
         'value' => [
           'numerator' => $fraction->getNumerator(),
           'denominator' => $fraction->getDenominator(),
@@ -278,7 +288,7 @@ class RoundRecorder extends RecorderBase {
 
     // A problem is left pending, so that it stays on the list of open tasks.
     if ($problem) {
-      $title = ['died' => 'Died', 'sick' => 'Sick or hurt', 'other' => 'Other problem'][$problem['kind']];
+      $title = ['died' => self::DIED, 'sick' => 'Sick or hurt', 'other' => 'Other problem'][$problem['kind']];
       $label = ['died' => 'Birds died', 'sick' => 'Birds sick or hurt', 'other' => 'Birds affected'][$problem['kind']];
       $has_band = $problem['band'] !== '';
       $logs[] = $this->saveLog(

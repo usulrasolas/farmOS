@@ -19,6 +19,10 @@ hatch_results:
   css:
     theme:
       css/hatch_results.css: { }
+reports:
+  css:
+    theme:
+      css/reports.css: { }
 sales:
   js:
     js/sales.js: { }
