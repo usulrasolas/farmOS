@@ -103,7 +103,8 @@
     function setFields(fields) {
       inputs.forEach((input) => {
         if (isTick(input)) {
-          input.checked = fields[input.name] === input.value;
+          // A blank choice, such as no color, is picked when there is no other.
+          input.checked = (fields[input.name] ?? '') === input.value;
         }
         else if (!isFeedPicker(input)) {
           input.value = fields[input.name] ?? '';
@@ -134,8 +135,8 @@
     }
 
     function updateButton() {
-      // An amount and its feed are one entry.
-      const count = Object.keys(getFields()).filter((name) => !name.endsWith('[type]')).length;
+      // An amount and its feed are one entry, and so are bands and their color.
+      const count = Object.keys(getFields()).filter((name) => !/\[(type|color|new_color)\]$/.test(name)).length;
       button.value = count ? Drupal.formatPlural(count, 'Save 1 entry', 'Save @count entries') : Drupal.t('Save');
     }
 

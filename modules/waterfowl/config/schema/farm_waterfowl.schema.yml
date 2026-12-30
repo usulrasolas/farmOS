@@ -49,6 +49,12 @@ farm_waterfowl.settings:
       sequence:
         type: integer
         label: 'Asset ID'
+    band_colors:
+      type: sequence
+      label: 'Band colors'
+      sequence:
+        type: string
+        label: 'Color'
     band_weeks:
       type: integer
       label: 'Weeks from the hatch to the banding reminder'

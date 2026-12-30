@@ -7,6 +7,7 @@ namespace Drupal\Tests\farm_waterfowl\Kernel;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Form\QuickForm;
+use Drupal\farm_waterfowl\BandList;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\EggBatches;
@@ -122,7 +123,7 @@ class BirdsTest extends WaterfowlTestBase {
    * Get the active bird with a band.
    */
   protected function bird(string $band): ?AssetInterface {
-    return $this->birds()->banded()[$band] ?? NULL;
+    return $this->birds()->banded()[BandList::key($band, $this->birds()->colors())] ?? NULL;
   }
 
   /**
@@ -152,11 +153,11 @@ class BirdsTest extends WaterfowlTestBase {
    */
   public function testAdd(): void {
     $log = $this->add('1 to 3, red 5', NULL, ['sex' => 'F']);
-    $this->assertSame('Added 4: Call duck, bands 1, 2, 3, red 5', $log->label());
-    $this->assertSame(['1', '2', '3', 'red5'], array_map(strval(...), array_keys($this->birds()->banded())));
+    $this->assertSame('Added 4: Call duck, bands 1, 2, 3, Red 5', $log->label());
+    $this->assertSame(['red|5', '|1', '|2', '|3'], array_map(strval(...), array_keys($this->birds()->banded())));
     $bird = $this->bird('red5');
-    $this->assertSame('Call duck red 5', $bird->label());
-    $this->assertSame(['id' => 'red 5', 'type' => 'leg_band', 'location' => ''], $bird->get('id_tag')->first()->getValue());
+    $this->assertSame('Call duck Red 5', $bird->label());
+    $this->assertSame(['id' => 'Red 5', 'type' => 'leg_band', 'location' => ''], $bird->get('id_tag')->first()->getValue());
     $this->assertSame('F', $bird->get('sex')->value);
     $this->assertSame([4, 0], $this->total($this->calls));
 
@@ -165,12 +166,63 @@ class BirdsTest extends WaterfowlTestBase {
     $this->assertSame('Pekin', $this->bird('50')->get('animal_type')->entity->label());
 
     // Bands are unique, however they are typed.
-    $this->assertStringContainsString('Already on record: Call duck red 5', $this->refused(['add' => ['bands' => '7, RED5', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
+    $this->assertStringContainsString('Already on record: Call duck Red 5', $this->refused(['add' => ['bands' => '7, RED5', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
     $this->assertStringContainsString('entered twice', $this->refused(['add' => ['bands' => '7, 7', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
     $this->assertStringContainsString('breed', $this->refused(['add' => ['bands' => '7', 'flock' => $this->ducks->id()]]));
     $this->assertStringContainsString('flock', $this->refused(['add' => ['bands' => '7', 'breed' => 'Runner']]));
     $this->assertStringContainsString('Enter the band', $this->refused(['add' => ['breed' => 'Runner', 'flock' => $this->ducks->id()]]));
     $this->assertStringContainsString('300', $this->refused(['add' => ['bands' => '1 to 1000', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
+  }
+
+  /**
+   * The color and the number together make a band.
+   */
+  public function testColors(): void {
+    $this->add('5 to 6', NULL, ['color' => 'Red']);
+    $this->add('5', $this->ducks, ['color' => 'Blue', 'breed' => 'Runner']);
+    $this->assertSame(['blue|5', 'red|5', 'red|6'], array_keys($this->birds()->banded()));
+    foreach (['5 red', 'RED5'] as $band) {
+      $this->assertStringContainsString('Already on record: Call duck Red 5', $this->refused(['add' => ['bands' => $band, 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
+    }
+    $this->assertStringContainsString('another color', $this->refused(['add' => ['bands' => 'blue 9', 'color' => 'Red', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
+    $this->assertStringContainsString('pick the color again', $this->refused(['add' => ['bands' => '9', 'color' => 'Mauve', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
+
+    // The number is enough when only one bird has it.
+    $this->assertStringContainsString('More than one bird has the number 5: Blue 5, Red 5', $this->refused(['change' => ['bands' => '5', 'what' => 'died']]));
+    $this->assertSame('Died: Call duck Red 6', $this->record(['change' => ['bands' => '6', 'what' => 'died']])[0]->label());
+    $this->assertSame('Died: Call duck Red 5', $this->record(['change' => ['bands' => '5', 'color' => 'Red', 'what' => 'died']])[0]->label());
+    $this->assertSame('Band check: Farm ducks, 1 of 1 seen', $this->record(['checks' => [$this->ducks->id() => ['other' => '5']]])[0]->label());
+
+    // A new color is added on the spot, once, and is on top of the list.
+    $this->add('1', NULL, ['new_color' => 'hot  pink']);
+    $this->add('2', NULL, ['new_color' => 'Hot Pink']);
+    $colors = $this->config('farm_waterfowl.settings')->get('band_colors');
+    $this->assertSame(['Copper', 'Hot pink'], array_slice($colors, -2));
+    $this->assertSame(['Hot pink', 'Blue', 'Red'], array_slice(array_keys($this->birds()->colorOptions()), 0, 3));
+    $this->assertSame('Gold (metal)', (string) $this->birds()->colorOptions()['Gold']);
+    $this->assertStringContainsString('only letters', $this->refused(['add' => ['bands' => '3', 'new_color' => 'x9', 'breed' => 'Runner', 'flock' => $this->ducks->id()]]));
+
+    // A refused entry doesn't add its color.
+    $this->refused(['add' => ['bands' => '3', 'new_color' => 'Lime', 'breed' => 'Runner']]);
+    $this->assertSame($colors, \Drupal::configFactory()->reset()->get('farm_waterfowl.settings')->get('band_colors'));
+  }
+
+  /**
+   * Bands that were typed before there were colors are written the new way.
+   */
+  public function testUpdate(): void {
+    $this->config('farm_waterfowl.settings')->clear('band_colors')->save();
+    $this->add('red 5, 6 blue, 7');
+    $this->add('5 red', $this->ducks);
+    $this->config('farm_waterfowl.settings')->clear('band_colors')->save();
+    $this->assertSame('Call duck red 5', $this->bird('red5')->label());
+
+    require_once \Drupal::root() . '/' . \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/farm_waterfowl.post_update.php';
+    $message = farm_waterfowl_post_update_split_band_colors();
+    $names = array_map(fn ($bird) => $bird->label(), Asset::loadMultiple(\Drupal::entityQuery('asset')->accessCheck(FALSE)->condition('type', 'animal')->sort('id')->execute()));
+    $this->assertSame(['Call duck Red 5', 'Call duck Blue 6', 'Call duck 7', 'Call duck 5 red'], array_values($names));
+    $this->assertSame('Blue 6', BirdRegister::band($this->bird('blue 6')));
+    $this->assertStringContainsString('Call duck Red 5 and Call duck 5 red', (string) $message);
   }
 
   /**

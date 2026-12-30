@@ -133,11 +133,17 @@ Open **Quick forms > Birds** (`/quick/birds`):
 | Died, Sold or Missing | A log that takes the birds out of their flock, and archives them |
 | Moved or came back | A log that puts the birds in the flock. This also undoes a bird that was archived by mistake |
 
+A band is a color and a number, and either can be missing. Red 5 and Blue 5 are two
+birds. `Red 5`, `5 red` and `red5` are the same band, so the second one is refused.
+Pick the color with one tap, or type it with the number when colors are mixed. The
+colors used last come first, and a color that isn't there can be added on the spot.
+The list is at `/farm/settings/waterfowl`. When looking up a bird, its number is
+enough if no other bird has it.
+
 Bands are typed with commas or new lines between them. `101 to 130` is a run of 30
 bands, and `red 101 to 130` works too. At most 300 are taken at once. A dash is not
-a run, because it can be part of a band. Bands are unique among the birds on
-record, ignoring case and spaces. If two kinds of birds have the same numbers, put
-something in front, such as `goose 5`.
+a run, because it can be part of a band number. If two kinds of birds have the same
+color and number, put something in front, such as `goose red 5`.
 
 ### Reminders to band
 

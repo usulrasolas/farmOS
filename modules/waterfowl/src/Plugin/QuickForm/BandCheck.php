@@ -14,6 +14,7 @@ use Drupal\Core\Url;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\BandList;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\EggBatches;
@@ -63,12 +64,14 @@ class BandCheck extends QuickFormBase {
   public function buildForm(array $form, FormStateInterface $form_state) {
     $form = $this->birdForm($form, 'band_check');
     $now = $this->time->getCurrentTime();
+    $colors = $this->register->colors();
+    $form['#attached']['drupalSettings']['farmWaterfowl']['colors'] = $colors;
     $form['checks'] = ['#tree' => TRUE];
     foreach ($this->flockList->load() as ['flock' => $flock]) {
       $birds = [];
       foreach ($this->register->members($flock, $now, $now) as $id => $animal) {
         if (($band = BirdRegister::band($animal)) !== NULL) {
-          $birds[$id] = $band;
+          $birds[$id] = BandList::format($band, $colors);
         }
       }
       if ($birds) {
@@ -154,7 +157,7 @@ class BandCheck extends QuickFormBase {
       '#type' => 'textfield',
       '#title' => $this->t('Find a band'),
       '#attributes' => ['class' => ['band-check__find'], 'autocomplete' => 'off', 'autocapitalize' => 'off'],
-      '#description' => $this->t('Type a band and press Enter to tick it.'),
+      '#description' => $this->t('Type a number and press Enter to tick it. Pick a color to see only those bands.'),
       '#wrapper_attributes' => ['class' => ['js-show']],
       '#parents' => ['find', $flock->id()],
     ];

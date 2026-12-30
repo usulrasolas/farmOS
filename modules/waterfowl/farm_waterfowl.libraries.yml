@@ -27,5 +27,6 @@ birds:
     js/birds.js: { }
   dependencies:
     - core/drupal
+    - core/drupalSettings
     - core/once
     - farm_waterfowl/daily_round
