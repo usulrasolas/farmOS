@@ -7,6 +7,7 @@ services:
   Drupal\farm_waterfowl\FeedGroups: ~
   Drupal\farm_waterfowl\Breeds: ~
   Drupal\farm_waterfowl\EggBatches: ~
+  Drupal\farm_waterfowl\HatchReminders: ~
   Drupal\farm_waterfowl\IncubationRecorder: ~
   Drupal\farm_waterfowl\BirdRegister: ~
   Drupal\farm_waterfowl\BirdRecorder: ~

@@ -26,6 +26,7 @@ class EggBatches {
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
     protected AccountInterface $currentUser,
+    protected Breeds $breeds,
   ) {}
 
   /**
@@ -81,6 +82,8 @@ class EggBatches {
    *   - moved: Whether the eggs were moved to the hatcher.
    *   - hatched_on: When the last hatch was recorded, or NULL.
    *   - due: The pending logs in order of date, keyed by step.
+   *   - watch_from: When to start watching for the hatch, or NULL if it isn't
+   *     pending or the breed has one fixed day.
    */
   public function read(array $batches): array {
     $read = [];
@@ -95,6 +98,7 @@ class EggBatches {
         'moved' => FALSE,
         'hatched_on' => NULL,
         'due' => [],
+        'watch_from' => NULL,
       ];
     }
     if (!$read) {
@@ -146,9 +150,27 @@ class EggBatches {
       }
     }
     foreach ($read as &$data) {
+      $data['watch_from'] = $this->watchFrom($data);
       $data['left'] = $data['eggs'] - (int) $data['clear'] - $data['stopped'] - $data['hatched'];
     }
     return $read;
+  }
+
+  /**
+   * Get when to start watching for the hatch of a batch.
+   *
+   * Counting back from the pending log keeps the two dates together when that
+   * log is moved.
+   */
+  protected function watchFrom(array $data): ?int {
+    $early = $this->breeds->load()[$data['batch']->get('egg_breed')->entity?->label()]['early'] ?? 0;
+    if (!$early || !isset($data['due']['hatch'])) {
+      return NULL;
+    }
+    return (new \DateTimeImmutable('@' . $data['due']['hatch']->get('timestamp')->value))
+      ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+      ->modify("-$early days")
+      ->getTimestamp();
   }
 
   /**

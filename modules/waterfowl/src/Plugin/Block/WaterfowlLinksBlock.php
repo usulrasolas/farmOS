@@ -11,10 +11,13 @@ use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
+use Drupal\farm_waterfowl\HatchReminders;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Links to the waterfowl forms and pages, with what is used most first.
+ *
+ * Reminders of lockdown and the hatch are above them.
  */
 #[Block(
   id: 'farm_waterfowl_links',
@@ -27,6 +30,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
     $plugin_id,
     $plugin_definition,
     protected RouteProviderInterface $routeProvider,
+    protected HatchReminders $hatchReminders,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -35,7 +39,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'));
+    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(HatchReminders::class));
   }
 
   /**
@@ -60,7 +64,15 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       '#attributes' => ['class' => ['waterfowl-links']],
       '#attached' => ['library' => ['farm_waterfowl/links']],
     ];
-    $cache = new CacheableMetadata();
+    if ($reminders = $this->hatchReminders->build()) {
+      $build['reminders'] = [
+        '#theme' => 'item_list',
+        '#items' => $reminders,
+        '#attributes' => ['class' => ['waterfowl-links__reminders']],
+      ];
+    }
+    // The reminders change with the day, also when nothing is saved.
+    $cache = (new CacheableMetadata())->setCacheMaxAge(0);
     // A quick form that was turned off has no route.
     $routes = $this->routeProvider->getRoutesByNames(array_keys($links));
     foreach (array_intersect_key($links, $routes) as $route => $title) {

@@ -43,6 +43,9 @@ farm_waterfowl.settings:
           hatch:
             type: integer
             label: 'Day to hatch'
+          early:
+            type: integer
+            label: 'Days before the hatch day to start watching'
     incubators:
       type: sequence
       label: 'IDs of the locations that are incubators'
