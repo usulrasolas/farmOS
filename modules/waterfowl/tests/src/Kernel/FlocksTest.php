@@ -98,7 +98,7 @@ class FlocksTest extends WaterfowlTestBase {
       $build = \Drupal::service('plugin.manager.block')->createInstance($panes['waterfowl_links']['block'])->build();
       return Element::children($build);
     };
-    $all = ['daily-round', 'sales', 'purchases', 'incubation', 'birds', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
+    $all = ['daily-round', 'sales', 'purchases', 'incubation', 'birds', 'move', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
     $this->assertSame($all, $links());
     $this->setCurrentUser(new AnonymousUserSession());
     $this->assertSame([], $links());
@@ -108,7 +108,7 @@ class FlocksTest extends WaterfowlTestBase {
    * On a new site, no part of a form is missing without a word.
    */
   public function testNewSite(): void {
-    foreach (['daily_round', 'incubation', 'birds', 'medicine'] as $id) {
+    foreach (['daily_round', 'incubation', 'birds', 'medicine', 'move'] as $id) {
       $this->assertStringContainsString("/quick/flocks?destination=/quick/$id", $this->html(QuickForm::class, $id), $id);
     }
     $this->assertStringContainsString('/quick/flocks', $this->html(WaterfowlSettingsForm::class));

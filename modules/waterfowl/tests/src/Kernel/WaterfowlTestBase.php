@@ -44,6 +44,7 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
     'farm_parent',
     'farm_quantity_material',
     'farm_quantity_standard',
+    'farm_structure',
     'farm_unit',
     'farm_waterfowl',
   ];
@@ -66,6 +67,7 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
       'farm_observation',
       'farm_quantity_material',
       'farm_quantity_standard',
+      'farm_structure',
       'farm_unit',
       'farm_waterfowl',
     ]);

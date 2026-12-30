@@ -57,7 +57,7 @@
     const noticeKey = `${store}.notice`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|brood|change|fate|young|add|unbanded|checks|give|treated|sale|buyer|hold|promised|bought|trip)\[/.test(input.name));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks|batches|set|brood|change|fate|young|add|unbanded|checks|give|treated|sale|buyer|hold|promised|bought|trip|move)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;
@@ -138,10 +138,10 @@
 
     function updateButton() {
       // An amount and its feed are one entry, and so are bands and their color.
-      // A medicine, a sale or a purchase is one entry with everything about it.
+      // A medicine, a sale, a purchase or a move is one entry with everything about it.
       const count = new Set(Object.keys(getFields())
         .filter((name) => !/\[(type|color|new_color)\]$|^(buyer|hold|trip)\[/.test(name))
-        .map((name) => name.match(/^(give|unbanded|(treated|sale|promised|bought)\[\w+\])/)?.[0] ?? name)).size;
+        .map((name) => name.match(/^(give|unbanded|move|(treated|sale|promised|bought)\[\w+\])/)?.[0] ?? name)).size;
       button.value = count ? Drupal.formatPlural(count, 'Save 1 entry', 'Save @count entries') : Drupal.t('Save');
     }
 

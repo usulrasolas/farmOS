@@ -11,6 +11,8 @@ services:
   Drupal\farm_waterfowl\IncubationRecorder: ~
   Drupal\farm_waterfowl\BirdRegister: ~
   Drupal\farm_waterfowl\BirdRecorder: ~
+  Drupal\farm_waterfowl\Places: ~
+  Drupal\farm_waterfowl\MoveRecorder: ~
   Drupal\farm_waterfowl\Holds: ~
   Drupal\farm_waterfowl\MedicineRecorder: ~
   Drupal\farm_waterfowl\Sales: ~
