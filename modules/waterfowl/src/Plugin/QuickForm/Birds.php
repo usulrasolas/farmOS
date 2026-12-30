@@ -24,12 +24,13 @@ use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
  * Birds quick form.
  *
  * It has a card for each group of young without bands, a card for birds that
- * died, were sold, are missing or moved, and a card to add banded birds.
+ * died, were sold or are missing, and a card to add banded birds. The Move form
+ * moves birds, and takes back one that left.
  */
 #[QuickForm(
   id: 'birds',
   label: new TranslatableMarkup('Birds'),
-  description: new TranslatableMarkup('Band young, move them out, add birds, and record deaths, sales and moves.'),
+  description: new TranslatableMarkup('Band young, move them out, add birds, and record deaths and sales.'),
   helpText: new TranslatableMarkup('Fill in only what you did. Everything is optional.'),
   permissions: [
     'access asset collection',
@@ -73,13 +74,16 @@ class Birds extends QuickFormBase {
 
     // Young to ask about are open and on top. The rest are closed and below.
     $form['young'] = ['#tree' => TRUE];
-    $form['change'] = $this->changeCard($flocks);
+    $form['change'] = $this->changeCard();
     $form['later'] = ['#tree' => TRUE];
     foreach ($this->register->young($now) as $id => $data) {
       $due = BirdRegister::isDue($data, $now);
       $form[$due ? 'young' : 'later'][$id] = $this->youngCard($data, $due, $flocks, $now);
     }
     $form['add'] = $this->addCard($flocks, !$this->register->banded());
+    $form['move'] = $this->hint($this->t('A bird went to another place or flock, or came back? <a href=":url">Move it</a>.', [
+      ':url' => Url::fromUserInput('/quick/move')->toString(),
+    ]));
     $form['check'] = [
       '#type' => 'link',
       '#title' => $this->t('Band check'),
@@ -177,12 +181,12 @@ class Birds extends QuickFormBase {
   }
 
   /**
-   * Build the card for banded birds that left or moved.
+   * Build the card for banded birds that left.
    */
-  protected function changeCard(array $flocks): array {
+  protected function changeCard(): array {
     $card = [
       '#type' => 'details',
-      '#title' => $this->t('Died, sold, missing or moved'),
+      '#title' => $this->t('Died, sold or missing'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
     ];
     if (!$this->register->banded() && !$this->register->banded(TRUE)) {
@@ -197,12 +201,10 @@ class Birds extends QuickFormBase {
           'died' => $this->t('Died'),
           'sold' => $this->t('Sold'),
           'missing' => $this->t('Missing'),
-          'moved' => $this->t('Moved or came back'),
         ],
         '#attributes' => ['class' => ['birds__choice']],
         '#parents' => ['change', 'what'],
       ],
-      'flock' => $this->selectField($this->t('Moved to'), ['change', 'flock'], $flocks),
       'note' => [
         '#type' => 'textarea',
         '#title' => $this->t('Note'),

@@ -9,6 +9,7 @@ use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\IncubationRecorder;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\MedicineRecorder;
+use Drupal\farm_waterfowl\MoveRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\log\Entity\LogInterface;
@@ -26,6 +27,7 @@ class RoundController extends ControllerBase {
     protected BirdRecorder $birdRecorder,
     protected MedicineRecorder $medicineRecorder,
     protected SaleRecorder $saleRecorder,
+    protected MoveRecorder $moveRecorder,
   ) {}
 
   /**
@@ -61,6 +63,13 @@ class RoundController extends ControllerBase {
    */
   public function saveSales(Request $request): JsonResponse {
     return $this->receive($request, $this->saleRecorder->record(...));
+  }
+
+  /**
+   * Save the move in the request body.
+   */
+  public function saveMove(Request $request): JsonResponse {
+    return $this->receive($request, $this->moveRecorder->record(...));
   }
 
   /**

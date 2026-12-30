@@ -23,6 +23,14 @@ reports:
   css:
     theme:
       css/reports.css: { }
+move:
+  js:
+    js/move.js: { }
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
+    - farm_waterfowl/birds
 sales:
   js:
     js/sales.js: { }

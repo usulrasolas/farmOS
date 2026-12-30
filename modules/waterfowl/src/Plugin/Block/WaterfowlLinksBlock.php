@@ -47,6 +47,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       'farm.quick.sales' => $this->t('Sales'),
       'farm.quick.incubation' => $this->t('Incubation'),
       'farm.quick.birds' => $this->t('Birds'),
+      'farm.quick.move' => $this->t('Move'),
       'farm.quick.band_check' => $this->t('Band check'),
       'farm.quick.medicine' => $this->t('Medicine'),
       'farm.quick.flocks' => $this->t('Flocks'),

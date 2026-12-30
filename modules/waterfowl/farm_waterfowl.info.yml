@@ -23,5 +23,6 @@ dependencies:
   - farm:farm_quantity_material
   - farm:farm_quantity_standard
   - farm:farm_quick
+  - farm:farm_structure
   - farm:farm_unit
   - log:log

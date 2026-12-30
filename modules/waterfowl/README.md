@@ -7,7 +7,8 @@ Adds quick forms that are laid out for a phone:
 - **Daily round** records a whole round of the flocks on one page: feed, eggs, an
   estimated bird count, and any problem.
 - **Incubation** sets eggs, shows what is due, and records candling and hatches.
-- **Birds** bands young, adds birds, and records deaths, sales and moves.
+- **Birds** bands young, adds birds, and records deaths and sales.
+- **Move** moves a flock or some birds to another place or flock.
 - **Band check** shows which banded birds are present, missing or unexpected.
 - **Medicine** records what birds were given, and which eggs and birds can't be
   sold yet.
@@ -30,7 +31,9 @@ It doesn't change any other farmOS module.
    (`/farm/settings/waterfowl`) and add a feeding group for each set of flocks
    that eat together, with the unit you measure in. The same page has the list of
    feeds to pick from.
-5. Open **Quick forms > Daily round** (`/quick/daily_round`).
+5. Open **Quick forms > Move** (`/quick/move`), pick a flock, type the name of its
+   pen and tick that it is its home. Do this for each flock that has one.
+6. Open **Quick forms > Daily round** (`/quick/daily_round`).
 
 The daily round needs permission to create harvest and observation logs, and to see assets,
 logs and quantities. Feed boxes show only to users who may create input logs.
@@ -139,7 +142,6 @@ Open **Quick forms > Birds** (`/quick/birds`):
 | Moved without bands | A log with the new place. If only some moved, they get their own head count |
 | Died, or Sold without bands | A log that lowers the head count. For a sale it is a sale log |
 | Died, Sold or Missing | A log that takes the birds out of their flock, and archives them. For a sale it is a sale log |
-| Moved or came back | A log that puts the birds in the flock. This also undoes a bird that was archived by mistake |
 
 A band is a color and a number, and either can be missing. Red 5 and Blue 5 are two
 birds. `Red 5`, `5 red` and `red5` are the same band, so the second one is refused.
@@ -193,6 +195,37 @@ the settings. For example, 60 birds and counts of 58, 56 and 57 give d = 3, whic
 is more than 2 × 2 ÷ √3 = 2.3. A single count of 57 also gives 3, but its limit is
 4. Both are tests. This assumes that counts are off evenly in both directions.
 
+## Moving flocks and birds
+
+Open **Quick forms > Move** (`/quick/move`). Pick a flock, some young without bands,
+or enter bands, and then a place. A place that isn't in the list can be typed, and is
+saved as a structure asset that is a location. Incubators aren't in the list.
+
+A flock and a place are two things, and a move can change either or both:
+
+| Entry | What it saves |
+| --- | --- |
+| A flock to a place | A log with the new place for the flock and the flocks inside it. Its birds follow |
+| This is its home | The home of the flock, which also shows on its page |
+| Banded birds to a place | A log with their new place. They stay in their flock |
+| Young without bands to a place | The same. If only some moved, they get their own head count. Going outside asks about banding |
+| Yes, they join a flock | The same log also puts them in that flock |
+| Change their flock too, without a place | A log that puts them in that flock, and where it is. This also takes back a bird that was sold, missing or archived by mistake |
+
+**Joining is asked** when the place is the home of another flock, or another flock is
+there now. The move isn't saved without an answer. It isn't asked when birds go back
+to their own flock. If a whole flock joins, it becomes part of the other one, like a
+goose pair, and it can become a flock of its own again the same way.
+
+**Where a bird is:** farmOS takes the last move of the bird or of its flock,
+whichever is later. So when a flock moves, a bird that is kept somewhere else would
+seem to go along. The form therefore saves a second log that says it stayed, unless
+the box to bring those birds is ticked.
+
+A flock counts the same birds before and after a move to a place, because only
+joining changes who is in it. As with other forms, a move can't be dated before the
+last one of the same birds.
+
 ## Medicine and holds
 
 Open **Quick forms > Medicine** (`/quick/medicine`). It saves one medical log with
@@ -244,10 +277,19 @@ it, the eggs that f laid on day d are on hold when T ∩ B(f, d) isn't empty:
 - If it was taken out later, its flock is on hold up to and including that day.
 - One treated goose puts the eggs of its pair on hold, and the eggs that were
   recorded for the geese without a nest. Another pair's eggs stay free.
+- A treated bird that is moved to where another flock lives, without joining it, puts
+  that flock's eggs on hold too. That is from the day it comes up to and including the
+  day it leaves. Its own flock stays on hold.
 - A drake or gander puts no eggs on hold, if the sex is on record.
 
-A pen has to be one flock for this to work. Flocks that share nests should be one
-group asset.
+With P(b, d) the flocks with birds in the place where b is on day d, or none if b is
+where its own flock lives, the full rule is: the eggs of f are on hold on day d when
+some treated b is in B(f, d), or f is in P(b, d). A treated bird can only have laid an
+egg where it was, so no other flock's eggs can be from it.
+
+Two flocks with the same home are taken to have their own nests. If they share nests,
+they should be one group asset. Being alone in a pen doesn't free the eggs of a bird's
+own flock. For that, it has to be in a flock of its own, such as a sick pen.
 
 **Hatching eggs** follow the same rule, because whoever buys them can still eat
 them. Setting your own eggs isn't stopped. Ask the vet whether the medicine affects

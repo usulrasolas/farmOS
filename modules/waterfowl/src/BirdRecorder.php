@@ -74,6 +74,11 @@ class BirdRecorder extends RecorderBase {
   public const array FATES = ['died' => 'Died', 'sold' => 'Sold', 'missing' => 'Missing'];
 
   /**
+   * The fields of a log that changes the flock or the place of its assets.
+   */
+  protected const array MOVES = ['is_group_assignment', 'is_movement'];
+
+  /**
    * What the name of a band color looks like.
    */
   public const string COLOR = '/^\pL[\pL ]{0,29}$/uD';
@@ -492,14 +497,14 @@ class BirdRecorder extends RecorderBase {
   }
 
   /**
-   * Make sure that a change comes after the animal's last change of flock.
+   * Make sure that a change comes after the last change of flock or place.
    *
    * Otherwise the animal would stay where that last change put it. An earlier
    * day that was chosen is refused. The time of entry can only be earlier when
    * the clocks of two devices differ, so that is corrected.
    */
-  protected function afterLastMove(AssetInterface $animal, int $timestamp, int $now): int {
-    $last = $this->lastMove($animal);
+  protected function afterLastMove(AssetInterface $animal, int $timestamp, int $now, array $fields = self::MOVES): int {
+    $last = $this->lastMove($animal, $fields);
     if ($timestamp >= $last) {
       return $timestamp;
     }
@@ -510,13 +515,17 @@ class BirdRecorder extends RecorderBase {
   }
 
   /**
-   * Get when an animal was last put in a flock or taken out of one.
+   * Get when an animal was last put in a flock or a place, or taken out of one.
    */
-  protected function lastMove(AssetInterface $animal): int {
+  protected function lastMove(AssetInterface $animal, array $fields = self::MOVES): int {
     $storage = $this->entityTypeManager->getStorage('log');
-    $ids = $storage->getQuery()
-      ->accessCheck(FALSE)
-      ->condition('is_group_assignment', 1)
+    $query = $storage->getQuery()->accessCheck(FALSE);
+    $any = $query->orConditionGroup();
+    foreach ($fields as $field) {
+      $any->condition($field, 1);
+    }
+    $ids = $query
+      ->condition($any)
       ->condition('status', 'done')
       ->condition('asset.target_id', $animal->id())
       ->condition('timestamp', $this->time->getCurrentTime(), '<=')
@@ -545,7 +554,7 @@ class BirdRecorder extends RecorderBase {
       'is_group_assignment' => TRUE,
       'group' => $flock ? [$flock] : [],
       'quantity' => [$this->countQuantity($what === 'moved' ? 'Moved' : self::FATES[$what], count($birds), 'birds')],
-    ];
+    ] + $this->register->follow($birds, $flock, $change['timestamp']);
     if ($what === 'sold') {
       return $this->saveSale($name, array_values($birds), $change['timestamp'], ['sale_item' => 'birds'] + $values, ($change['sale'] ?? []) + ['note' => $change['note']]);
     }
@@ -770,6 +779,8 @@ class BirdRecorder extends RecorderBase {
         'birthdate' => $young->get('birthdate')->value,
         'parent' => $young->get('parent')->referencedEntities(),
         'young' => $young,
+        // They stay where the young are, unless they go to another flock.
+        'place' => $data['flock']?->id() === $steps['flock']->id() ? $this->register->follow([$young], $young, $timestamp) : [],
       ]);
     }
     if ($steps['died']) {
@@ -839,8 +850,18 @@ class BirdRecorder extends RecorderBase {
       ];
       $moved = ['young' => $young, 'reminder' => NULL];
     }
-    $where = $to === 'outside' && $flock ? "outside with {$flock->label()}" : ($to === 'outside' ? 'outside' : 'to the brooder');
-    return $this->createStageLog($young, $to, $flock, $timestamp, "Moved $number $where: {$from->label()}", $quantities);
+    $place = $steps['place'] ?? NULL;
+    $where = match (TRUE) {
+      $place !== NULL => "to {$place->label()}",
+      $to === 'brooder' => 'to the brooder',
+      default => 'outside',
+    };
+    if ($flock && $to === 'outside' && (!$place || $flock->id() !== $data['flock']?->id())) {
+      $where .= " with {$flock->label()}";
+    }
+    return $this->createStageLog($young, $to, $flock, $timestamp, "Moved $number $where: {$from->label()}", $quantities, $place
+      ? ['is_movement' => TRUE, 'location' => [$place], 'notes' => ['value' => $steps['note'] ?? '', 'format' => 'default']]
+      : $this->register->follow([$young], $flock, $timestamp));
   }
 
   /**
@@ -866,10 +887,13 @@ class BirdRecorder extends RecorderBase {
     $log->set('name', $this->trimString("None left without bands: {$young->label()}", 255));
     // This log is older than the one that put them in a flock, so it needs a
     // later time to count as the last.
-    $log->set('timestamp', max($timestamp, $data['flock'] ? $this->lastMove($young) + 1 : 0));
+    $log->set('timestamp', max($timestamp, ($last = $this->lastMove($young)) ? $last + 1 : 0));
     $log->set('status', 'done');
     $log->set('is_group_assignment', TRUE);
     $log->set('group', []);
+    foreach ($this->register->follow([$young], NULL, $timestamp) as $field => $value) {
+      $log->set($field, $value);
+    }
     $this->validateAndSave($log);
     $young->set('archived', TRUE);
     $this->validateAndSave($young);
@@ -922,7 +946,7 @@ class BirdRecorder extends RecorderBase {
       'is_group_assignment' => TRUE,
       'group' => [$values['flock']],
       'quantity' => [$young ? $this->adjust('Banded', $number, $young, 'decrement') : $this->countQuantity('Added', $number, 'birds')],
-    ]);
+    ] + ($values['place'] ?? []));
   }
 
   /**

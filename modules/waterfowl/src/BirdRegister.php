@@ -52,6 +52,7 @@ class BirdRegister {
     protected AssetInventoryInterface $assetInventory,
     protected AccountInterface $currentUser,
     protected ConfigFactoryInterface $configFactory,
+    protected Places $places,
   ) {}
 
   /**
@@ -284,6 +285,36 @@ class BirdRegister {
   public function flock(AssetInterface $animal, int $now): ?AssetInterface {
     $flocks = $this->groupMembership->getGroup($animal, $now);
     return $flocks ? reset($flocks) : NULL;
+  }
+
+  /**
+   * Get what puts birds where a flock is, for the log that puts them in it.
+   *
+   * Birds that were never moved by themselves are where their flock is anyway.
+   * The others would stay where they were moved to.
+   *
+   * @param \Drupal\asset\Entity\AssetInterface[] $animals
+   *   The birds.
+   * @param \Drupal\asset\Entity\AssetInterface|null $flock
+   *   Their flock from then on, or NULL if they are in none.
+   * @param int $timestamp
+   *   Since when.
+   *
+   * @return array
+   *   Values for the log, or an empty array.
+   */
+  public function follow(array $animals, ?AssetInterface $flock, int $timestamp): array {
+    $ids = array_map(fn (AssetInterface $animal) => $animal->id(), $animals);
+    if (!$ids || !$this->entityTypeManager->getStorage('log')->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('is_movement', 1)
+      ->condition('status', 'done')
+      ->condition('asset.target_id', $ids, 'IN')
+      ->range(0, 1)
+      ->execute()) {
+      return [];
+    }
+    return ['is_movement' => TRUE, 'location' => $flock ? array_values($this->places->of($flock, $timestamp)) : []];
   }
 
   /**

@@ -92,6 +92,9 @@ class Flocks extends QuickFormBase {
         ),
         '#empty_option' => $this->t('Nothing, it is a flock of its own'),
       ];
+      $form['places'] = $this->hint($this->t('To say where a flock lives, <a href=":url">move it</a> there.', [
+        ':url' => Url::fromUserInput('/quick/move')->toString(),
+      ])) + ['#weight' => 1001];
       $settings = Url::fromRoute('farm_waterfowl.settings');
       $form['next'] = $this->hint($this->t('Next: <a href=":feed">say which flocks eat together</a>, <a href=":birds">add banded birds</a>, or start a <a href=":round">daily round</a>.', [
         ':feed' => $settings->toString(),

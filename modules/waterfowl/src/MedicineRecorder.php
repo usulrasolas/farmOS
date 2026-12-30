@@ -250,7 +250,10 @@ class MedicineRecorder extends BirdRecorder {
       'hold_egg_days' => $give['egg_days'],
       'hold_bird_days' => $give['bird_days'],
       'hold_days_from' => $give['source'],
-    ] + ($give['apart'] ? ['is_group_assignment' => TRUE, 'group' => [$give['apart']]] : []));
+    ] + ($give['apart'] ? [
+      'is_group_assignment' => TRUE,
+      'group' => [$give['apart']],
+    ] + $this->register->follow($give['targets'], $give['apart'], $give['timestamp']) : []));
   }
 
   /**
