@@ -7,6 +7,7 @@ namespace Drupal\farm_waterfowl;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
+use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_group\GroupMembershipInterface;
 use Drupal\log\Entity\LogInterface;
 
@@ -30,6 +31,7 @@ class FlockReports {
     protected FeedGroups $feedGroups,
     protected BirdRegister $register,
     protected EggBatches $eggBatches,
+    protected AssetLocationInterface $assetLocation,
   ) {}
 
   /**
@@ -170,22 +172,87 @@ class FlockReports {
    */
   public function losses(int $from, int $to): array {
     $losses = ['died' => 0, 'missing' => 0];
-    foreach ($losses as $fate => $number) {
+    foreach ($this->eachLoss($from, $to) as $loss) {
+      $losses[$loss['fate']] += $loss['number'];
+    }
+    return $losses;
+  }
+
+  /**
+   * Add up the losses by month, and by the flock and the place they were in.
+   *
+   * @return array
+   *   Arrays with the keys month, flock, place and causes, newest month first.
+   *   The causes are numbers keyed by cause, where a blank is one that isn't
+   *   known, and "missing" is for birds that went missing.
+   */
+  public function lossRows(int $from, int $to): array {
+    $rows = [];
+    foreach ($this->eachLoss($from, $to) as ['fate' => $fate, 'number' => $number, 'log' => $log, 'bird' => $bird]) {
+      if (!$number) {
+        continue;
+      }
+      $timestamp = (int) $log->get('timestamp')->value;
+      // The log took the bird out of its flock, so look just before it.
+      $flock = $bird?->bundle() === 'group' ? $bird : ($bird ? $this->register->flock($bird, $timestamp - 1) ?? $this->register->flock($bird, $timestamp) : NULL);
+      $places = $flock ? $this->assetLocation->getLocation($flock, $timestamp) : [];
+      $row = [
+        'month' => date('Y-m', $timestamp),
+        'flock' => (string) $flock?->label(),
+        'place' => implode(', ', array_map(fn (AssetInterface $place) => (string) $place->label(), $places)),
+      ];
+      $key = implode('|', $row);
+      $rows[$key] ??= $row + ['causes' => []];
+      $cause = $fate === 'missing' ? $fate : (string) $log->get(BirdRecorder::CAUSE)->value;
+      $rows[$key]['causes'][$cause] = ($rows[$key]['causes'][$cause] ?? 0) + $number;
+    }
+    $order = array_flip([...array_keys(BirdRecorder::causes()), '', 'missing']);
+    foreach ($rows as &$row) {
+      uksort($row['causes'], fn (string $a, string $b) => ($order[$a] ?? -1) <=> ($order[$b] ?? -1));
+    }
+    usort($rows, fn (array $a, array $b) => [$b['month'], $a['flock'], $a['place']] <=> [$a['month'], $b['flock'], $b['place']]);
+    return $rows;
+  }
+
+  /**
+   * Average the head counts of each flock that were made in a period.
+   *
+   * @return float[]
+   *   The averages, keyed by flock ID.
+   */
+  public function headCounts(int $from, int $to): array {
+    $counts = [];
+    foreach ($this->logs('observation', [RoundRecorder::COUNT], $from, $to) as $log) {
+      foreach ($this->amounts($log, [RoundRecorder::COUNT]) as $count) {
+        $counts[(int) $log->get('asset')->target_id][] = $count;
+      }
+    }
+    return array_map(fn (array $numbers) => array_sum($numbers) / count($numbers), $counts);
+  }
+
+  /**
+   * Go through the losses.
+   *
+   * @return iterable
+   *   Arrays with the keys fate, number, log and bird, which can be a head
+   *   count or NULL.
+   */
+  protected function eachLoss(int $from, int $to): iterable {
+    foreach (['died', 'missing'] as $fate) {
       $label = BirdRecorder::FATES[$fate];
       foreach ($this->logs('observation', [$label], $from, $to) as $log) {
         if (!$log->get('is_group_assignment')->value) {
           // Young without bands, which are only a number.
-          $losses[$fate] += array_sum($this->amounts($log, [$label]));
+          yield ['fate' => $fate, 'number' => (int) array_sum($this->amounts($log, [$label])), 'log' => $log, 'bird' => $log->get('asset')->referencedEntities()[0] ?? NULL];
           continue;
         }
         foreach ($log->get('asset')->referencedEntities() as $bird) {
           if ($bird->get('archived')->value && $this->groupMembership->getGroupAssignmentLog($bird, $to)?->id() === $log->id()) {
-            $losses[$fate]++;
+            yield ['fate' => $fate, 'number' => 1, 'log' => $log, 'bird' => $bird];
           }
         }
       }
     }
-    return array_map(intval(...), $losses);
   }
 
   /**

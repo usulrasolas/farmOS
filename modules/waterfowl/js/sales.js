@@ -49,6 +49,47 @@
         });
       });
 
+      // The price list fills in the total, until somebody types another one.
+      once('sales-prices', 'form.daily-round', context).forEach((form) => {
+        const prices = drupalSettings.farmWaterfowl.prices ?? {};
+        Object.entries({ eggs: 'kind', young: 'who', birds: '' }).forEach(([part, choice]) => {
+          const number = form.elements[`sale[${part}][number]`];
+          const price = form.elements[`sale[${part}][price]`];
+          const pick = choice ? form.elements[`sale[${part}][${choice}]`] : null;
+          const list = prices[part] ?? {};
+          if (!number || !price || !Object.keys(list).length) {
+            return;
+          }
+          let filled = null;
+          const bands = part === 'birds' ? form.elements['sale[birds][bands]'] : null;
+          const fill = () => {
+            if (price.value !== '' && price.value !== filled) {
+              return;
+            }
+            const found = list[pick?.value ?? ''] ?? list[''];
+            // Single bands only, as a run such as 1 to 5 is counted on saving.
+            const banded = bands && /^[^,\n]*\d[^,\n]*([,\n][^,\n]*\d[^,\n]*)*$/.test(bands.value.trim()) && !/\bto\b/i.test(bands.value) ? bands.value.trim().split(/[,\n]/).length : 0;
+            const count = Number(number.value) || banded;
+            const before = price.value;
+            price.value = found && count > 0 ? ((Math.round((100 * found[0] * count) / found[1])) / 100).toFixed(2) : '';
+            filled = price.value;
+            if (price.value !== before) {
+              price.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          };
+          form.addEventListener('input', ({ target }) => {
+            if (target !== price && target.name?.startsWith(`sale[${part}]`)) {
+              fill();
+            }
+          });
+          form.addEventListener('change', ({ target }) => {
+            if (target !== price && target.name?.startsWith(`sale[${part}]`)) {
+              fill();
+            }
+          });
+        });
+      });
+
       once('sales-promise', '.sales__promise', context).forEach((card) => {
         const form = card.closest('form');
         const done = card.querySelector('input[value=done]');

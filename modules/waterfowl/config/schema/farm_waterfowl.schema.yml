@@ -46,6 +46,28 @@ farm_waterfowl.settings:
           early:
             type: integer
             label: 'Days before the hatch day to start watching'
+    prices:
+      type: sequence
+      label: 'Price list'
+      sequence:
+        type: mapping
+        label: 'Price'
+        mapping:
+          kind:
+            type: string
+            label: 'What it is for'
+          breed:
+            type: string
+            label: 'Breed, or blank for all others'
+          weeks:
+            type: integer
+            label: 'From which age, in weeks'
+          price:
+            type: string
+            label: 'Price'
+          per:
+            type: integer
+            label: 'For how many'
     flock_order:
       type: sequence
       label: 'IDs of the flocks, in the order to list them'

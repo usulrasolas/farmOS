@@ -153,6 +153,13 @@ class BandCheck extends QuickFormBase {
       }
     }
 
+    $card['all'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->formatPlural(count($birds), 'The banded bird was seen', 'All @count banded birds were seen'),
+      '#parents' => [...$parents, 'all'],
+    ];
+    $card['except'] = $this->bandsField($this->t('Or all except these bands'), [...$parents, 'except']);
+    $card['except']['#description'] = $this->t('Everything else then counts as seen. Or tick each bird below.');
     $card['find'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Find a band'),

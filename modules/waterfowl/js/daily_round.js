@@ -82,11 +82,21 @@
     const isFeedPicker = (input) => input.type === 'select-one' && input.name.endsWith('[type]');
 
     /**
+     * Get the box that a tick is about, if that tick is on from the start.
+     */
+    const hatchedBox = (input) => (/^batches\[\d+\]\[brooder\]$/.test(input.name) ? input.name.replace('[brooder]', '[hatched]') : null);
+
+    /**
      * Whether a feed is picked for an amount that is still blank.
      *
-     * The feed used last is already picked, so by itself it isn't an entry.
+     * The feed used last is already picked, so by itself it isn't an entry. The
+     * same goes for a tick that is on from the start.
      */
     function isUnused(input) {
+      const hatched = hatchedBox(input);
+      if (hatched) {
+        return !Number(form.elements[hatched]?.value);
+      }
       return isFeedPicker(input) && form.elements[input.name.replace('[type]', '[amount]')].value.trim() === '';
     }
 
@@ -112,7 +122,7 @@
       inputs.forEach((input) => {
         if (isTick(input)) {
           // A blank choice, such as no color, is picked when there is no other.
-          input.checked = (fields[input.name] ?? '') === input.value;
+          input.checked = (fields[input.name] ?? '') === input.value || (hatchedBox(input) !== null && fields[hatchedBox(input)] === undefined);
         }
         else if (!isFeedPicker(input)) {
           input.value = fields[input.name] ?? '';

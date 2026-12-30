@@ -215,6 +215,12 @@ class Incubation extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__eggs']],
         'hatched' => $this->numberField($data['hatched'] ? $this->t('Hatched since') : $this->t('Hatched'), [...$parents, 'hatched']),
       ];
+      $card['brooder'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('They are in the brooder'),
+        '#default_value' => TRUE,
+        '#parents' => [...$parents, 'brooder'],
+      ];
       $card['more'] = [
         '#type' => 'checkbox',
         '#title' => $this->t('More may still hatch'),

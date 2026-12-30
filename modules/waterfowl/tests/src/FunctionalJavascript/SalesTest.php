@@ -86,4 +86,24 @@ class SalesTest extends FarmWebDriverTestBase {
     $this->assertSession()->elementNotExists('css', '.sales__promise');
   }
 
+  /**
+   * The price list fills in the total until another one is typed.
+   */
+  public function testPriceList(): void {
+    $this->config('farm_waterfowl.settings')->set('prices', [
+      ['kind' => 'table_eggs', 'breed' => '', 'weeks' => 0, 'price' => '5', 'per' => 12],
+      ['kind' => 'hatching_eggs', 'breed' => '', 'weeks' => 0, 'price' => '2', 'per' => 1],
+    ])->save();
+    $this->drupalGet('quick/sales');
+    $page = $this->getSession()->getPage();
+    $total = fn () => $page->findField('sale[eggs][price]')->getValue();
+    $page->fillField('sale[eggs][number]', '30');
+    $this->assertSame('12.50', $total());
+    $page->find('css', 'input[name="sale[eggs][kind]"][value="hatching"]')->click();
+    $this->assertSame('60.00', $total());
+    $page->fillField('sale[eggs][price]', '50');
+    $page->fillField('sale[eggs][number]', '31');
+    $this->assertSame('50', $total());
+  }
+
 }

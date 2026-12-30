@@ -26,6 +26,8 @@ use Drupal\quantity\Entity\QuantityInterface;
  *   'checks' => [
  *     (flock asset ID) => [
  *       'seen' => [(animal asset ID) => '1'],
+ *       'all' => '1, if all were seen',
+ *       'except' => 'red 4, if all but some were seen',
  *       'other' => '17, red 20',
  *       'unbanded' => '6',
  *     ],
@@ -455,12 +457,25 @@ class BirdRecorder extends RecorderBase {
       $seen[$bird->id()] = $bird;
     }
     $unknown = [];
+    if (isset($values['all']) || isset($values['except'])) {
+      $not = [];
+      if (isset($values['except'])) {
+        [$not, $wrong] = $this->find($this->bands($values['except']), array_filter($banded, fn (AssetInterface $bird) => isset($expected[$bird->id()])));
+        if ($wrong) {
+          $this->refuse($this->t('Not on record in @flock: @bands. Check the numbers you didn’t see.', ['@flock' => $name, '@bands' => $this->listed($wrong)]));
+        }
+        if (array_intersect_key($not, $seen)) {
+          $this->refuse($this->t('A bird in @flock is entered both as seen and as not seen.', ['@flock' => $name]));
+        }
+      }
+      $seen += array_diff_key($expected, $not);
+    }
     if (isset($values['other'])) {
       $own = array_filter($banded, fn (AssetInterface $bird) => isset($expected[$bird->id()]));
       [$found, $unknown] = $this->find($this->bands($values['other']), $own, $banded, $this->register->banded(TRUE));
       $seen += $found;
     }
-    if ($expected && !$seen && !$unknown) {
+    if ($expected && !$seen && !$unknown && !isset($values['except'])) {
       $this->refuse($this->t('Tick the birds you saw in @flock.', ['@flock' => $name]));
     }
     return [

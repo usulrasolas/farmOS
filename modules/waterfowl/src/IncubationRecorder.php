@@ -28,6 +28,7 @@ use Drupal\log\Entity\LogInterface;
  *       'moved' => '1',
  *       'hatched' => '30',
  *       'more' => '1',
+ *       'brooder' => '1, if what hatched is in the brooder now',
  *       'date' => '2027-03-08',
  *     ],
  *   ],
@@ -122,7 +123,8 @@ class IncubationRecorder extends RecorderBase {
     $batches = [];
     foreach (is_array($entry['batches'] ?? NULL) ? $entry['batches'] : [] as $id => $values) {
       $values = array_filter(is_array($values) ? $values : [], $this->isFilled(...));
-      if ($values) {
+      // This is on from the start, so by itself it says nothing.
+      if (array_diff_key($values, ['brooder' => TRUE])) {
         $batches[] = $this->validateSteps($id, $values, $now);
       }
     }
@@ -158,6 +160,7 @@ class IncubationRecorder extends RecorderBase {
       'hatched' => $this->number($values['hatched'] ?? NULL, $name, 'Hatched'),
       'moved' => isset($values['moved']) && !$data['moved'],
       'more' => isset($values['more']),
+      'brooder' => isset($values['brooder']),
       'timestamp' => $this->date($values['date'] ?? NULL, $now, $name),
     ];
     if ($steps['clear'] === NULL && $steps['stopped'] === NULL && $steps['hatched'] === NULL && !$steps['moved']) {
@@ -366,6 +369,9 @@ class IncubationRecorder extends RecorderBase {
         $logs[] = $this->finishStep($data, 'hatch', $timestamp, "Hatched $total of {$data['eggs']}: {$batch->label()}", $quantities, $assets);
         $batch->set('archived', TRUE);
         $this->validateAndSave($batch);
+      }
+      if (isset($young) && $steps['brooder'] && $this->birdRegister->stage($young) !== 'brooder') {
+        $logs[] = $this->createStageLog($young, 'brooder', NULL, $timestamp, "In the brooder: {$young->label()}");
       }
     }
     return $logs;

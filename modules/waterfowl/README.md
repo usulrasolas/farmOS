@@ -169,6 +169,7 @@ Every box is optional. A blank saves nothing, and a typed zero is saved as zero.
 | Clear, Stopped growing | The candling log, marked done. Entered with the move, they are saved on that log |
 | Moved to the hatcher | The move log, marked done |
 | Hatched | The hatch log, marked done, and one animal asset with a head count for the young, with the batch as its parent. The batch is archived |
+| They are in the brooder | On from the start. With a number hatched, a log that puts the young in the brooder. Switch it off if they stay in the incubator |
 | Hatched, with More may still hatch | The same, but the batch stays open for another count, which adds to the same animal asset |
 | Hatched under a parent | One animal asset with a head count, with the flock or pair as its parent if known, a hatch log, and a log that puts the young outside in that flock, or in the brooder |
 
@@ -513,6 +514,15 @@ A price is for everything in that part of the sale, in US dollars. A buyer's nam
 optional, and nothing else about the buyer is asked. What was promised for today or
 earlier shows on the daily round. Selling eggs doesn't change an inventory of eggs.
 
+### Price list
+
+Prices are set at `/farm/settings/waterfowl`, for eggs, young and adult stock. Each can
+be for one breed and from an age on, and for one or for several, such as $5 for 12.
+The Sales form fills in number × price ÷ for how many, rounded to a cent. A total
+that you type is left alone. A price for the breed goes before one for any breed, and
+among those the one for the oldest age that the birds have reached counts. Adults and
+eggs are sold from a flock, so only a price without a breed is used for them.
+
 ### Selling something on hold
 
 A sale of something on hold is refused, with what is on hold and why. If it is sold
@@ -587,6 +597,15 @@ and the last one ends today. Anything on hold because of a medicine shows on top
 Nothing is stored for the reports. They are worked out from the logs each time, so
 correcting a log corrects the report. They rely on the quantity labels, so keep those
 when editing a log.
+
+### Eggs per 100 birds, and losses
+
+With e eggs a day and b birds, a flock lays 100 × e ÷ b eggs a day per 100 birds. b is
+the average of the head counts in the period, or the birds on record now if nobody
+counted. Drakes count as birds, so compare a flock with itself over time.
+
+Losses add up by month, by the flock and place the birds were in, and by cause. A
+cause that nobody entered counts as not known.
 
 ### A missing day is not a zero
 

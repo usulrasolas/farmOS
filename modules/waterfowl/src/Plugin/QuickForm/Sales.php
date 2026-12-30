@@ -16,6 +16,7 @@ use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
 use Drupal\farm_waterfowl\BirdRegister;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Holds;
+use Drupal\farm_waterfowl\PriceList;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales as SaleReader;
 use Drupal\farm_waterfowl\Stock;
@@ -57,6 +58,7 @@ class Sales extends QuickFormBase {
     protected TimeInterface $time,
     protected UuidInterface $uuid,
     protected Stock $stock,
+    protected PriceList $priceList,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -65,10 +67,11 @@ class Sales extends QuickFormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state) {
+    $now = $this->time->getCurrentTime();
     $form = $this->birdForm($form, 'sales', 'farm_waterfowl.sales');
     $form['#attached']['library'][] = 'farm_waterfowl/sales';
     $form['#attached']['drupalSettings']['farmWaterfowl']['recent'] = $this->sales->recent();
-    $now = $this->time->getCurrentTime();
+    $form['#attached']['drupalSettings']['farmWaterfowl']['prices'] = $this->prices($now);
     $today = Holds::day($now);
     $flocks = $this->flockOptions($this->flockList->load());
 
@@ -227,6 +230,29 @@ class Sales extends QuickFormBase {
       '#access' => $all->access($this->currentUser),
     ];
     return $form;
+  }
+
+  /**
+   * Get the prices from the price list for what can be picked.
+   *
+   * @return array
+   *   Prices from PriceList::find(), keyed by the part of the form, and then by
+   *   the value of its choice. What has no price is left out.
+   */
+  protected function prices(int $now): array {
+    $young = ['' => $this->priceList->find('young')];
+    foreach ($this->register->young($now) as $id => $data) {
+      $hatched = (int) $data['young']->get('birthdate')->value;
+      $young[$id] = $this->priceList->find('young', (string) $data['young']->get('animal_type')->entity?->label(), $hatched ? intdiv(max(0, $now - $hatched), 7 * 86400) : 0);
+    }
+    foreach ($this->sales->waitingList->open() as $id => $data) {
+      $young["batch:$id"] = $this->priceList->find('young', (string) $data['batch']->get('egg_breed')->entity?->label());
+    }
+    return array_map(array_filter(...), [
+      'eggs' => ['' => $this->priceList->find('table_eggs'), 'hatching' => $this->priceList->find('hatching_eggs')],
+      'young' => $young,
+      'birds' => ['' => $this->priceList->find('birds')],
+    ]);
   }
 
   /**

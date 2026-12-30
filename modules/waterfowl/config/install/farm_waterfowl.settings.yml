@@ -18,6 +18,7 @@ breeds:
   - { name: 'Toulouse goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
   - { name: 'Dewlap Toulouse goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
 incubators: { }
+prices: { }
 # Colors to pick from when entering bands. The last three are metal bands.
 band_colors:
   - Red
