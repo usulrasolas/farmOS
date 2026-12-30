@@ -236,8 +236,22 @@ class EntityHooks {
     }
 
     // Include assets currently referenced by the log.
-    foreach ($log->get('asset')->referencedEntities() as $asset) {
+    $assets = $log->get('asset')->referencedEntities();
+    foreach ($assets as $asset) {
       array_push($tags, ...$asset->getCacheTags());
+    }
+
+    // Include what is in those assets, because it moves with them.
+    $checked = [];
+    while ($assets) {
+      $locations = array_filter($assets, fn ($asset) => !isset($checked[$asset->id()]));
+      foreach ($locations as $location) {
+        $checked[$location->id()] = TRUE;
+      }
+      $assets = $this->assetLocation->getAssetsByLocation($locations);
+      foreach ($assets as $asset) {
+        array_push($tags, ...$asset->getCacheTags());
+      }
     }
 
     // Invalidate the cache tags.
