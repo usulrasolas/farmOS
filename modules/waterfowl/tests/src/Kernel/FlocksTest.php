@@ -81,7 +81,7 @@ class FlocksTest extends WaterfowlTestBase {
       $build = \Drupal::service('plugin.manager.block')->createInstance($panes['waterfowl_links']['block'])->build();
       return Element::children($build);
     };
-    $all = ['daily-round', 'sales', 'incubation', 'birds', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
+    $all = ['daily-round', 'sales', 'purchases', 'incubation', 'birds', 'band-check', 'medicine', 'flocks', 'reports', 'hatches'];
     $this->assertSame($all, $links());
     $this->setCurrentUser(new AnonymousUserSession());
     $this->assertSame([], $links());

@@ -30,6 +30,28 @@ trait PhoneFormTrait {
   }
 
   /**
+   * Build a box for text.
+   */
+  protected function textField(TranslatableMarkup $title, array $parents, int $max): array {
+    return [
+      '#type' => 'textfield',
+      '#title' => $title,
+      '#maxlength' => $max,
+      '#attributes' => ['autocomplete' => 'off'],
+      '#parents' => $parents,
+    ];
+  }
+
+  /**
+   * Build a box for a price or a cost.
+   */
+  protected function priceField(array $parents, ?TranslatableMarkup $title = NULL): array {
+    $field = $this->numberField($title ?? $this->t('Price for all, $'), $parents);
+    $field['#attributes']['inputmode'] = 'decimal';
+    return $field;
+  }
+
+  /**
    * Build a box for a date up to today.
    */
   protected function dateField(TranslatableMarkup $title, array $parents, int $now): array {

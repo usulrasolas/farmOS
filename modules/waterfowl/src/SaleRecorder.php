@@ -154,20 +154,6 @@ class SaleRecorder extends BirdRecorder {
   }
 
   /**
-   * Read a price, or NULL if it was left blank.
-   */
-  protected function price(mixed $price): ?string {
-    if ($price === NULL) {
-      return NULL;
-    }
-    $price = is_scalar($price) ? ltrim(trim((string) $price), '$ ') : '';
-    if (!preg_match('/^(\d{1,6}(\.\d{0,2})?|\.\d{1,2})$/D', $price)) {
-      $this->refuse($this->t('The price must be a number such as 5 or 12.50, for everything together.'));
-    }
-    return sprintf('%.2F', (float) $price);
-  }
-
-  /**
    * Read how many were sold.
    */
   protected function count(array $values, string $what): int {

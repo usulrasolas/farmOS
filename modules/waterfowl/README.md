@@ -12,6 +12,7 @@ Adds quick forms that are laid out for a phone:
 - **Medicine** records what birds were given, and which eggs and birds can't be
   sold yet.
 - **Sales** records eggs, ducklings and adult stock that were sold or promised.
+- **Purchases** records feed and supplies that were bought, and what they cost.
 
 **Flock reports** adds up what was recorded, on one page.
 
@@ -316,6 +317,41 @@ together, counted from the first one due.
 it doesn't know about flocks, head counts or holds, and it has to be installed
 separately. The log type here has its own ID, so both can be used on one site.
 
+## Purchases
+
+Open **Quick forms > Purchases** (`/quick/purchases`). Each thing that was bought
+is saved as a done purchase log of its own, so one can be corrected without the
+others. One entry has room for three feeds and three supplies. Where they were
+bought, the day and a note are optional, and go on each log.
+
+| Entry | Needed | Optional |
+| --- | --- | --- |
+| Feed | Which feed, lb a bag, cost for all | Bags. For loose feed, leave it blank and enter all the lb |
+| Supplies | What it is, cost for all | How many, and what it is for |
+
+The feeds come from the list at `/farm/settings/waterfowl`. Costs are what was paid
+in US dollars, so include the tax if you want it to count. Something free costs 0.
+
+With n the bags, w the lb a bag and C the cost for all:
+
+- Weight = n × w
+- Cost a lb = C ÷ (n × w)
+
+For example, 4 bags of 50 lb for $72.00 are 200 lb at $0.36 a lb. The saved log shows
+this, which makes a mistyped number easy to spot.
+
+The buttons fill in what was bought most often in the last 50 purchases, with the
+cost that was paid last. So a usual purchase is one tap and Save. Tapping a button
+twice doesn't enter it twice.
+
+To add a photo of a receipt, open the saved log and edit it.
+
+**This isn't an inventory.** The logs adjust no inventory, and feed that is fed in a
+daily round isn't taken off what was bought.
+
+The Ledger module also has a purchase log. The log type here and its fields have
+their own IDs, for the same reasons as for sales.
+
 ## Flock reports
 
 Open **Flock reports** in the menu (`/farm/waterfowl/reports`). It shows the last 7
@@ -353,6 +389,7 @@ entering it once makes the average three times too high.
 | Died, Missing | What was entered on the Birds form or a band check. For a banded bird, only if nothing happened to it since, so a bird that came back isn't a loss |
 | Hatches | Batches whose hatch finished in the period, with the same rates as Hatch results |
 | Sales | Done sales. Promises count when they are handed over. Income is what was entered, without costs. Birds that were sold before the Sales form existed have no sale log, so they aren't in it |
+| Spending | Done purchases, on the day they were bought. For each feed, cost a lb = Σ cost ÷ Σ lb. That weighs each price by the lb bought at it, which an average of the prices wouldn't |
 
 Feed per dozen eggs isn't shown. For flocks that eat together it would be one number
 for all of them, and it is only right if both feed and eggs are entered every day.
