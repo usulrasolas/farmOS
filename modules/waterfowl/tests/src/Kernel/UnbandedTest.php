@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\MedicineRecorder;
 use Drupal\farm_waterfowl\RoundRecorder;
+use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales;
 use Drupal\log\Entity\Log;
@@ -296,6 +297,67 @@ class UnbandedTest extends WaterfowlTestBase {
     $this->assertStringContainsString('Saved today: 14 table eggs at 12:00 AM · 6 table eggs at 12:00 AM · about 50 birds at 12:00 AM', $html);
     $this->assertStringContainsString('Saved today: 40.5 lb Scratch at 12:00 AM', $html);
     $this->assertStringNotContainsString('99', strip_tags($html));
+  }
+
+  /**
+   * One egg is an egg, and a death that was matched to a bird is shown too.
+   */
+  public function testSavedTodayDeath(): void {
+    $now = \Drupal::time()->getCurrentTime();
+    $id = $this->ducks->id();
+    $this->save(['timestamp' => $now - 172800, 'add' => ['bands' => 'red 5, red 6', 'breed' => 'Runner', 'flock' => $id]]);
+    $this->save(['timestamp' => $now, 'flocks' => [$id => ['cracked' => '1', 'problem' => ['kind' => 'died', 'band' => 'red 5']]]], RoundRecorder::class);
+    $time = date('g:i A', $now);
+    $this->assertSame(["flock-$id" => "Saved today: 1 cracked egg at $time · died: Runner Red 5 at $time"], \Drupal::service(RoundSummary::class)->today());
+    // Adding or moving a bird isn't part of a round.
+    $this->save(['change' => ['what' => 'sold', 'bands' => 'red 6']]);
+    $this->assertCount(1, \Drupal::service(RoundSummary::class)->today());
+  }
+
+  /**
+   * Every count of a day is kept, and they are averaged.
+   */
+  public function testRunningAverage(): void {
+    $now = \Drupal::time()->getCurrentTime();
+    $id = $this->ducks->id();
+    $register = \Drupal::service(BirdRegister::class);
+    $count = fn (int $number, int $ago) => $this->save(['timestamp' => $now - $ago, 'flocks' => [$id => ['count' => (string) $number]]], RoundRecorder::class);
+    $average = fn () => $register->average($this->ducks, $now);
+    $this->assertNull($average());
+
+    // Without any birds on record it is the plain average: (50 + 52) ÷ 2.
+    $count(50, 9 * 3600);
+    $count(52, 8 * 3600);
+    $this->assertEquals(['average' => 51, 'low' => 50, 'high' => 52, 'counts' => 2, 'recorded' => 0], $average());
+
+    // The number is entered, so the counts before it are over.
+    $this->setNumber(52, 6 * 3600);
+    $this->assertNull($average());
+
+    // Two people count in one day, and 10 birds are sold in between:
+    // 42 + ((50 − 52) + (51 − 52) + (39 − 42)) ÷ 3 = 40.
+    $count(50, 5 * 3600);
+    $sam = $this->createUser([], 'Sam', TRUE);
+    $lee = \Drupal::currentUser()->getAccount();
+    $this->setCurrentUser($sam);
+    $count(51, 4 * 3600);
+    $this->setCurrentUser($lee);
+    $this->save(['timestamp' => $now - 3 * 3600, 'sale' => ['birds' => ['number' => '10', 'flock' => $id]]], SaleRecorder::class);
+    $count(39, 2 * 3600);
+    $this->assertEquals(['average' => 40, 'low' => 39, 'high' => 41, 'counts' => 3, 'recorded' => 42], $average());
+    $this->assertCount(5, $this->roundLogs());
+    $summary = \Drupal::service(RoundSummary::class);
+    $this->assertSame(["count-$id" => 'Average: about 40, from 3 counts (39 to 41). On record: 42.'], $summary->averages());
+    // Counts from late yesterday aren't in it just after midnight.
+    if (date('Y-m-d', $now) === date('Y-m-d', $now - 4 * 3600)) {
+      $this->assertMatchesRegularExpression('/about 51 birds at \d+:\d\d [AP]M by Sam · about 39 birds at \d+:\d\d [AP]M$/', $summary->today()["flock-$id"]);
+    }
+
+    // The counts don't change the records.
+    $this->assertSame([0, 42], $this->total());
+    // Five days after the first two of them, only the last is left.
+    $later = $now + 5 * 86400 - 3 * 3600;
+    $this->assertSame(1, $register->average($this->ducks, $later)['counts']);
   }
 
   /**
