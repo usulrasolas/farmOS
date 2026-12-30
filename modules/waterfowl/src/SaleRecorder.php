@@ -35,7 +35,8 @@ use Drupal\log\Entity\LogInterface;
  *     'birds' => [
  *       'color' => 'Red',
  *       'bands' => '17, 20',
- *       'number' => '2, if they are not on record',
+ *       'unlisted' => '1, if the bands are not on record',
+ *       'number' => '2, if they have no band',
  *       'price' => '60',
  *     ],
  *   ],
@@ -59,6 +60,11 @@ use Drupal\log\Entity\LogInterface;
  * @endcode
  */
 class SaleRecorder extends BirdRecorder {
+
+  /**
+   * How the line starts that keeps the bands of birds that aren't on record.
+   */
+  protected const string UNLISTED = 'Bands not on record: ';
 
   /**
    * {@inheritdoc}
@@ -247,13 +253,38 @@ class SaleRecorder extends BirdRecorder {
 
   /**
    * Check banded birds that are sold or promised, or adults not on record.
+   *
+   * A band that isn't on record is most likely mistyped, and selling it would
+   * leave the real bird in its flock. So it takes a tick, unless no banded bird
+   * was ever entered and there is nothing to mistake it for.
    */
   protected function validateBirdSale(array $values, array $sale, array &$entered, int $now): callable {
     if (!isset($values['bands'])) {
+      if (isset($values['color'])) {
+        $this->refuse($this->t('Enter the band number too, or set the band color to None.'));
+      }
       return $this->validateOther($this->count($values, 'adult birds'), 'birds', 'adult', $values['price'], $sale);
     }
     if (isset($values['number'])) {
-      $this->refuse($this->t('Enter the bands, or how many aren’t on record, but not both.'));
+      $this->refuse($this->t('Enter the band numbers, or how many have no band, but not both.'));
+    }
+    $banded = $this->register->banded();
+    $bands = $this->bands($values['bands'], $values['color'] ?? NULL);
+    [$birds, $unknown] = $this->find($bands, $banded, $banded);
+    if ($unknown) {
+      if ($birds) {
+        $this->refuse($this->t('On record: @birds. Not on record: @bands. Check the numbers, or enter them as two sales.', [
+          '@birds' => $this->listed($this->bandsOf($birds)),
+          '@bands' => $this->listed($unknown),
+        ]));
+      }
+      $gone = $this->register->banded(TRUE);
+      if (!isset($values['unlisted']) && ($banded || $gone)) {
+        $this->refuse(array_intersect_key($gone, $bands)
+          ? $this->t('No longer on record: @bands. That bird was sold, died or went missing before. If another bird has the band now, tick “These bands aren’t on record”.', ['@bands' => $this->listed($unknown)])
+          : $this->t('Not on record: @bands. Check the color and number, or tick “These bands aren’t on record” to sell them anyway.', ['@bands' => $this->listed($unknown)]));
+      }
+      return $this->validateOther(count($unknown), 'birds', 'adult', $values['price'], $sale, $unknown);
     }
     $change = $this->validateChange(array_filter([
       'what' => 'sold',
@@ -261,7 +292,7 @@ class SaleRecorder extends BirdRecorder {
       'color' => $values['color'] ?? NULL,
       'date' => $sale['date'],
       'why' => $sale['promise'] === NULL ? $sale['why'] : 'Checked below',
-    ], $this->isFilled(...)), $this->register->banded(), $entered, $now);
+    ], $this->isFilled(...)), $banded, $entered, $now);
     $sale['price'] = $values['price'];
     if ($sale['promise'] === NULL) {
       return fn () => [$this->saveChange(['sale' => ['held' => $change['held']] + $sale] + $change)];
@@ -279,11 +310,29 @@ class SaleRecorder extends BirdRecorder {
 
   /**
    * Check birds that aren't on record.
+   *
+   * @param int $number
+   *   How many.
+   * @param string $item
+   *   The kind of sale, either young or birds.
+   * @param string $kind
+   *   Either young or adult.
+   * @param string|null $price
+   *   The price, if any.
+   * @param array $sale
+   *   What saveSale() needs to know.
+   * @param string[] $bands
+   *   Their bands, if they have any. The log keeps them, because there is no
+   *   bird to refer to.
    */
-  protected function validateOther(int $number, string $item, string $kind, ?string $price, array $sale): callable {
+  protected function validateOther(int $number, string $item, string $kind, ?string $price, array $sale, array $bands = []): callable {
     $held = $this->sales->birdHolds([], $sale['promise'] ?? Holds::day($sale['timestamp']));
     $this->refuseHeld($held, $sale['why']);
     $what = $kind === 'young' ? 'young' : ($number === 1 ? 'adult bird' : 'adult birds');
+    if ($bands) {
+      $what .= ', band' . ($number === 1 ? ' ' : 's ') . $this->listed($bands);
+      $sale['note'] = trim("{$sale['note']}\n\n" . self::UNLISTED . implode(', ', $bands));
+    }
     return fn () => [
       $this->saveSale(($sale['promise'] === NULL ? 'Sold' : 'Promised') . " $number $what, not on record", [], $sale['timestamp'], [
         'sale_item' => $item,
@@ -335,7 +384,14 @@ class SaleRecorder extends BirdRecorder {
       return $this->validateYoungSale(['who' => $assets ? $assets[0]->id() : 'other'] + $values, $sale, $now);
     }
     if (!$assets) {
-      return $this->validateOther($number, 'birds', 'adult', $values['price'], $sale);
+      // Take the line with the bands out of the note, to write it again.
+      $bands = [];
+      $pattern = '/^' . preg_quote(self::UNLISTED, '/') . '(.+)$/m';
+      if (preg_match($pattern, $sale['note'], $match)) {
+        $bands = array_map(trim(...), explode(',', $match[1]));
+        $sale['note'] = trim((string) preg_replace($pattern, '', $sale['note'], 1));
+      }
+      return $this->validateOther($number, 'birds', 'adult', $values['price'], $sale, $bands);
     }
     foreach ($assets as $bird) {
       if ($bird->get('archived')->value) {
