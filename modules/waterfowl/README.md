@@ -56,8 +56,9 @@ The bird count is only an estimate. It never adjusts inventory and never changes
 a bird's own record.
 
 A death with a band takes the bird off record, with the same log that the Birds form
-makes. If only the number of the band is entered, a bird of that flock is used first.
-A death stays an open problem if there is no band, or if the band isn't on record.
+makes. A number without its color counts only if exactly one bird in that flock has it,
+because taking the wrong bird off record is worse than an open problem. A death stays
+an open problem if there is no band, or if it doesn't point to one bird.
 With N birds dead and k of them found by their band, the open problem is for the other
 N − k. Record those on the Birds form when closing it.
 

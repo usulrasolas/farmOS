@@ -221,6 +221,22 @@ class SalesTest extends WaterfowlTestBase {
   }
 
   /**
+   * A number that fits two birds is refused, not guessed.
+   */
+  public function testNumberWithoutColor(): void {
+    $this->add('1');
+    \Drupal::service(BirdRecorder::class)->record([
+      'id' => \Drupal::service('uuid')->generate(),
+      'add' => ['bands' => '1', 'color' => 'Red', 'breed' => 'Runner', 'flock' => $this->calls->id()],
+    ]);
+    foreach ([['bands' => '1'], ['bands' => '1', 'unlisted' => '1']] as $birds) {
+      $this->assertStringContainsString('More than one bird has the number 1', $this->refused(['birds' => $birds]));
+    }
+    $this->assertSame('Sold: Runner 1', $this->sell(['birds' => ['bands' => 'runner 1']])[0]->label());
+    $this->assertSame('Sold: Runner Red 1', $this->sell(['birds' => ['bands' => '1']])[0]->label());
+  }
+
+  /**
    * The band fields show on a new site too.
    */
   public function testNewSite(): void {

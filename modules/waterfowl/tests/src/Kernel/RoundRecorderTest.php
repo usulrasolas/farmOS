@@ -172,6 +172,45 @@ class RoundRecorderTest extends WaterfowlTestBase {
   }
 
   /**
+   * A number without a color never takes a bird of another flock off record.
+   */
+  public function testDeathByNumber(): void {
+    $flocks = [];
+    foreach (['ducks', 'calls', 'geese'] as $name) {
+      $flocks[$name] = $this->createFlock($name);
+    }
+    $add = fn (string $bands, ?string $color, string $breed, string $flock) => \Drupal::service(BirdRecorder::class)->record([
+      'id' => \Drupal::service('uuid')->generate(),
+      'timestamp' => \Drupal::time()->getCurrentTime() - 86400,
+      'add' => ['bands' => $bands, 'color' => $color, 'other' => $breed, 'flock' => $flocks[$flock]->id()],
+    ]);
+    $add('1 to 9', 'Red', 'Runner', 'ducks');
+    $add('1 to 4', 'Blue', 'Call duck', 'calls');
+    $add('4', 'Green', 'Call duck', 'calls');
+    $add('1 to 3', NULL, 'Goose', 'geese');
+    $add('2', 'Green', 'Goose', 'geese');
+    foreach ([
+      ['calls', '1', 'done Died: Call duck Blue 1'],
+      ['calls', '3', 'done Died: Call duck Blue 3'],
+      // Only a farm duck has it.
+      ['geese', '9', 'pending Died: geese, band 9'],
+      // Two birds in the flock fit, with two colors, or with and without one.
+      ['calls', '4', 'pending Died: calls, band 4'],
+      ['geese', '2', 'pending Died: geese, band 2'],
+      // The number of its own flock, and then none is left there.
+      ['geese', '1', 'done Died: Goose 1'],
+      ['geese', '1', 'pending Died: geese, band 1'],
+      ['geese', 'goose 2', 'done Died: Goose 2'],
+      // Color and number point to one bird, wherever it is.
+      ['calls', 'red 9', 'done Died: Runner Red 9'],
+    ] as [$flock, $band, $expected]) {
+      $logs = $this->record([$flocks[$flock]->id() => ['problem' => ['kind' => 'died', 'band' => $band]]], ['id' => \Drupal::service('uuid')->generate()]);
+      $this->assertSame([$expected], array_map(fn ($log) => $log->get('status')->value . ' ' . $log->label(), $logs), "$flock $band");
+    }
+    $this->assertCount(18 - 5, \Drupal::service(BirdRegister::class)->banded());
+  }
+
+  /**
    * Details typed without choosing a kind of problem are not lost.
    */
   public function testProblemNoteWithoutKind(): void {
