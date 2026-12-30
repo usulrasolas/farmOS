@@ -3,3 +3,4 @@ services:
     autowire: true
   Drupal\farm_waterfowl\RoundRecorder: ~
   Drupal\farm_waterfowl\FlockList: ~
+  Drupal\farm_waterfowl\FeedGroups: ~

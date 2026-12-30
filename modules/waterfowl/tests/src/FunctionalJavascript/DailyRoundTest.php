@@ -151,6 +151,33 @@ class DailyRoundTest extends FarmWebDriverTestBase {
   }
 
   /**
+   * When a feed box is gone, the amount typed in it isn't lost silently.
+   */
+  public function testChangedFeedSettings(): void {
+    $flock_id = (int) explode(']', substr($this->eggs, strlen('flocks[')))[0];
+    $settings = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+    $settings->set('feed_groups', [['flocks' => [$flock_id], 'feed' => 'Pellets', 'unit' => 'lb']])->save();
+    $this->drupalGet('quick/daily_round');
+    $this->getSession()->getPage()->fillField('Farm ducks', '40');
+    $this->saveEggs('12');
+    $this->waitForStatus('Feed: Farm ducks, 40 lb Pellets');
+    $this->assertSame(2, $this->logCount());
+
+    $this->getSession()->getPage()->fillField('Farm ducks', '41.5');
+    $settings->set('feed_groups', [['flocks' => [$flock_id], 'feed' => 'Pellets', 'unit' => 'kg']])->save();
+    $this->saveEggs('13');
+    $this->waitForStatus('enter this feed again: 41.5');
+    $this->assertSame(2, $this->logCount());
+
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus('enter this feed again: 41.5');
+    $this->getSession()->getPage()->pressButton('Change it');
+    $this->assertSame('13', $this->eggValue());
+    $this->waitForStatus('enter this feed again: 41.5');
+    $this->assertSame('', $this->getSession()->getPage()->findField('Farm ducks')->getValue());
+  }
+
+  /**
    * A round is kept when the login has expired, with a link to log in.
    */
   public function testLoggedOut(): void {

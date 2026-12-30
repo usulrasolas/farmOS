@@ -14,6 +14,7 @@ use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
+use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\RoundRecorder;
@@ -27,7 +28,7 @@ use Drupal\farm_waterfowl\RoundRecorder;
 #[QuickForm(
   id: 'daily_round',
   label: new TranslatableMarkup('Daily round'),
-  description: new TranslatableMarkup('Record eggs, estimated bird counts and problems for every flock at once.'),
+  description: new TranslatableMarkup('Record feed, eggs, estimated bird counts and problems for every flock at once.'),
   helpText: new TranslatableMarkup('Fill in only what you did. Everything is optional.'),
   permissions: [
     'access asset collection',
@@ -44,6 +45,7 @@ class DailyRound extends QuickFormBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     protected FlockList $flockList,
+    protected FeedGroups $feedGroups,
     protected RoundRecorder $recorder,
     protected AssetLocationInterface $assetLocation,
     protected UuidInterface $uuid,
@@ -75,6 +77,19 @@ class DailyRound extends QuickFormBase {
       '#type' => 'hidden',
       '#default_value' => $this->uuid->generate(),
     ];
+    if ($groups = $this->feedGroups->load()) {
+      $form['feed'] = [
+        '#type' => 'fieldset',
+        '#title' => $this->t('Feed'),
+        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed']],
+      ];
+      foreach ($groups as $key => $group) {
+        $form['feed'][$key] = $this->numberField($group['name'], ['feed', $key]);
+        $form['feed'][$key]['#description'] = $group['feed'] === '' ? $group['unit'] : $this->t('@unit of @feed', ['@unit' => $group['unit'], '@feed' => $group['feed']]);
+        $form['feed'][$key]['#description_display'] = 'before';
+        $form['feed'][$key]['#attributes']['inputmode'] = 'decimal';
+      }
+    }
     $form['flocks'] = ['#tree' => TRUE];
     foreach ($flocks as ['flock' => $flock, 'members' => $members]) {
       $form['flocks'][$flock->id()] = $this->flockCard($flock, $members);
@@ -185,12 +200,12 @@ class DailyRound extends QuickFormBase {
   }
 
   /**
-   * Build a box for a whole number.
+   * Build a box for a number.
    *
    * This is a text box with a number keypad. In a number box, browsers report
    * a mistyped value as blank, and it would be lost without a word.
    */
-  protected function numberField(TranslatableMarkup $title, array $parents): array {
+  protected function numberField(string|TranslatableMarkup $title, array $parents): array {
     return [
       '#type' => 'textfield',
       '#title' => $title,
@@ -206,7 +221,7 @@ class DailyRound extends QuickFormBase {
    */
   public function validateForm(array &$form, FormStateInterface $form_state) {
     try {
-      $this->recorder->validate($form_state->getValue('flocks'));
+      $this->recorder->validate($form_state->getValues());
     }
     catch (InvalidRoundException $e) {
       $form_state->setErrorByName('', $e->getMessage());
@@ -219,6 +234,7 @@ class DailyRound extends QuickFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $logs = $this->recorder->record([
       'id' => $form_state->getValue('round_id'),
+      'feed' => $form_state->getValue('feed'),
       'flocks' => $form_state->getValue('flocks'),
     ]);
     if ($logs) {

@@ -53,7 +53,7 @@
     const draftKey = `farmWaterfowl.${settings.uid}.draft`;
     const status = form.querySelector('.daily-round__status');
     const button = form.querySelector('[type=submit]');
-    const inputs = Array.from(form.elements).filter((input) => input.name.startsWith('flocks['));
+    const inputs = Array.from(form.elements).filter((input) => /^(feed|flocks)\[/.test(input.name));
 
     let sending = false;
     let retryTimer = null;
@@ -99,14 +99,14 @@
     /**
      * Turn names such as flocks[5][problem][kind] into nested objects.
      */
-    function toFlocks(fields) {
+    function nest(fields) {
       const root = {};
       Object.entries(fields).forEach(([name, value]) => {
         const path = name.replaceAll(']', '').split('[');
         const last = path.pop();
         path.reduce((object, key) => (object[key] ??= {}), root)[last] = value;
       });
-      return root.flocks;
+      return root;
     }
 
     function updateButton() {
@@ -184,7 +184,9 @@
             setFields(item.fields);
             saveDraft();
             storeQueue(queue().filter((other) => other.round.id !== item.round.id));
-            notice = null;
+            // A box that is gone can't be filled in, so go on saying why.
+            const gone = Object.keys(item.fields).some((name) => !inputs.some((input) => input.name === name));
+            notice = gone ? { text: item.error } : null;
           }
           render();
         });
@@ -270,7 +272,7 @@
           uid: settings.uid,
           id: uuid(),
           timestamp: Math.floor(Date.now() / 1000),
-          flocks: toFlocks(fields),
+          ...nest(fields),
         },
       };
       try {

@@ -45,7 +45,20 @@
   margin-block-end: 0.75rem;
 }
 
+/* Two feed boxes side by side. */
+.daily-round__feed .fieldset__wrapper {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+.daily-round__feed .form-item__description {
+  margin-block: 0 0.25rem;
+}
+
 /* Long and short titles share a row, so line the boxes up at the bottom. */
+.daily-round__feed .form-item,
 .daily-round__eggs .form-item {
   display: flex;
   flex-direction: column;
@@ -58,7 +71,7 @@
 }
 
 /* Text under 16px makes an iPhone zoom in when the box is tapped. */
-.daily-round__flock input[inputmode="numeric"] {
+.daily-round__flock input[inputmode] {
   font-size: 1.375rem;
   font-weight: 600;
   text-align: center;

@@ -6,3 +6,11 @@ farm_waterfowl.round:
   requirements:
     _permission: 'access asset collection,create harvest log,create observation log'
     _csrf_request_header_token: 'TRUE'
+
+farm_waterfowl.settings:
+  path: '/farm/settings/waterfowl'
+  defaults:
+    _form: '\Drupal\farm_waterfowl\Form\WaterfowlSettingsForm'
+    _title: 'Waterfowl settings'
+  requirements:
+    _permission: 'administer waterfowl'
