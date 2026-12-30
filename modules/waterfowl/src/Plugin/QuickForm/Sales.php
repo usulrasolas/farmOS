@@ -85,12 +85,6 @@ class Sales extends QuickFormBase {
       '#access' => (bool) $held,
     ];
 
-    $form['promised'] = ['#tree' => TRUE];
-    foreach ($this->sales->promised() as $id => $promise) {
-      if ($promise['log']->access('update', $this->currentUser)) {
-        $form['promised'][$id] = $this->promiseCard($promise, $flocks);
-      }
-    }
     $form['eggs'] = [
       '#type' => 'fieldset',
       '#title' => $this->t('Eggs'),
@@ -115,6 +109,13 @@ class Sales extends QuickFormBase {
         '#open' => $open,
       ] + $this->laidFields(['sale', 'eggs'], $flocks),
     ];
+
+    $form['promised'] = ['#tree' => TRUE];
+    foreach ($this->sales->promised() as $id => $promise) {
+      if ($promise['log']->access('update', $this->currentUser)) {
+        $form['promised'][$id] = $this->promiseCard($promise, $flocks);
+      }
+    }
 
     $young = ['other' => $this->t('Not on record')];
     foreach ($this->register->young($now) as $id => $data) {
