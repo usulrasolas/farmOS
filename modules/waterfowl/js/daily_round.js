@@ -155,8 +155,12 @@
       }
     }
 
-    function line(text) {
+    /**
+     * Add a message. Its state is saved, error, sending, waiting or info.
+     */
+    function line(text, state) {
       const element = document.createElement('div');
+      element.className = `daily-round__line--${state}`;
       element.textContent = text;
       status.append(element);
       return element;
@@ -170,7 +174,7 @@
       const items = queue();
       const waiting = items.filter((item) => !item.error).length;
       if (notice) {
-        const element = line(notice.text);
+        const element = line(notice.text, notice.state);
         (notice.logs ?? []).forEach((log) => {
           const link = document.createElement('a');
           link.href = log.url;
@@ -179,10 +183,10 @@
         });
       }
       if (waiting && sending) {
-        line(Drupal.t('Saving…'));
+        line(Drupal.t('Saving…'), 'sending');
       }
       else if (waiting) {
-        const element = line(Drupal.formatPlural(waiting, '1 round is kept on this phone.', '@count rounds are kept on this phone.') + ' ');
+        const element = line(Drupal.formatPlural(waiting, '1 round is kept on this phone.', '@count rounds are kept on this phone.') + ' ', 'waiting');
         if (trouble === 'login') {
           const link = document.createElement('a');
           link.href = settings.loginUrl;
@@ -197,14 +201,14 @@
         }
       }
       items.filter((item) => item.error).forEach((item) => {
-        const element = line(`${Drupal.t('Not saved.')} ${item.error} `);
+        const element = line(`${Drupal.t('Not saved.')} ${item.error} `, 'error');
         const change = document.createElement('button');
         change.type = 'button';
         change.className = 'button button--small';
         change.textContent = Drupal.t('Change it');
         change.addEventListener('click', () => {
           if (Object.keys(getFields()).length) {
-            notice = { text: Drupal.t('Save what is in the form first.') };
+            notice = { text: Drupal.t('Save what is in the form first.'), state: 'info' };
           }
           else {
             setFields(item.fields);
@@ -212,7 +216,7 @@
             storeQueue(queue().filter((other) => other.round.id !== item.round.id));
             // A box or a feed that is gone can't be filled in, so go on saying why.
             const gone = Object.entries(item.fields).some(([name, value]) => !inputs.some((input) => input.name === name && input.value === value));
-            notice = gone ? { text: item.error } : null;
+            notice = gone ? { text: item.error, state: 'error' } : null;
           }
           render();
         });
@@ -271,6 +275,7 @@
       notice = {
         text: answer.logs.length ? Drupal.formatPlural(answer.logs.length, 'Saved 1 record:', 'Saved @count records:') : Drupal.t('Saved.'),
         logs: answer.logs,
+        state: 'saved',
       };
     }
 
@@ -306,7 +311,7 @@
         event.preventDefault();
         // After a double tap, go on showing what the first one did.
         if (!queue().length && !notice?.logs) {
-          notice = { text: Drupal.t('Nothing to save yet.') };
+          notice = { text: Drupal.t('Nothing to save yet.'), state: 'info' };
           render();
         }
         return;
@@ -360,7 +365,7 @@
     const draft = read(draftKey, null);
     if (draft) {
       setFields(draft);
-      notice = { text: Drupal.t('What you typed earlier is still here. It is not saved yet.') };
+      notice = { text: Drupal.t('What you typed earlier is still here. It is not saved yet.'), state: 'info' };
     }
     if (reloaded && !queue().length) {
       render();
