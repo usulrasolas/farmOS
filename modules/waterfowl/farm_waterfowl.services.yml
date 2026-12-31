@@ -30,6 +30,10 @@ services:
   Drupal\farm_waterfowl\Ledger: ~
   Drupal\farm_waterfowl\Stock: ~
   Drupal\farm_waterfowl\WaitingList: ~
+  Drupal\farm_waterfowl\ForSale: ~
+  Drupal\farm_waterfowl\HatchPlan: ~
+  Drupal\farm_waterfowl\LossWatch: ~
+  Drupal\farm_waterfowl\Night: ~
   Drupal\farm_waterfowl\EventSubscriber\MoneyQuerySubscriber:
     tags:
       - { name: event_subscriber }

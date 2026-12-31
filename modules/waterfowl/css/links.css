@@ -35,6 +35,18 @@
   font-size: 1.25rem;
 }
 
+.waterfowl-links > .waterfowl-links__night {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.waterfowl-links__night .button {
+  width: 100%;
+  min-height: 3.5rem;
+  margin: 0;
+  font-size: 1.125rem;
+}
+
 .waterfowl-links > :has(.waterfowl-links__reminders) {
   grid-column: 1 / -1;
 }

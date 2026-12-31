@@ -86,6 +86,8 @@ class DuckDuckOsHooks {
       'farm_waterfowl.band',
       'farm_waterfowl.pairs',
       'farm_waterfowl.money',
+      'farm_waterfowl.for_sale',
+      'farm_waterfowl.plan',
     ], TRUE)) {
       $variables['attributes']['class'][] = 'ddo-page';
       $variables['attributes']['class'][] = 'ddo-page-reports';

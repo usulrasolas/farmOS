@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl;
 
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_group\GroupMembershipInterface;
@@ -258,14 +259,79 @@ class FlockReports {
    * Count the deaths that a daily round reported and nobody closed yet.
    */
   public function openDeaths(): int {
-    return (int) $this->entityTypeManager->getStorage('log')->getQuery()
+    return (int) $this->openDeathQuery()->count()->execute();
+  }
+
+  /**
+   * Start a query for the deaths that nobody closed yet.
+   */
+  protected function openDeathQuery(): QueryInterface {
+    return $this->entityTypeManager->getStorage('log')->getQuery()
       ->accessCheck(TRUE)
       ->condition('type', 'observation')
       ->condition('status', 'pending')
       ->condition('quick', 'daily_round')
-      ->condition('name', RoundRecorder::DIED . ':', 'STARTS_WITH')
-      ->count()
+      ->condition('name', RoundRecorder::DIED . ':', 'STARTS_WITH');
+  }
+
+  /**
+   * Count the birds that died, but not by a predator.
+   *
+   * Deaths that a daily round reported and nobody closed yet are in it.
+   */
+  public function deaths(int $from, int $to): int {
+    $deaths = 0;
+    foreach ($this->eachLoss($from, $to) as ['fate' => $fate, 'number' => $number, 'log' => $log]) {
+      if ($fate === 'died' && $log->get(BirdRecorder::CAUSE)->value !== 'predator') {
+        $deaths += $number;
+      }
+    }
+    $storage = $this->entityTypeManager->getStorage('log');
+    foreach ($storage->loadMultiple($this->openDeathQuery()->condition('timestamp', [$from, $to], 'BETWEEN')->execute()) as $log) {
+      if ($log->get(BirdRecorder::CAUSE)->value !== 'predator') {
+        // Without a number it is one bird.
+        $deaths += (int) (array_sum($this->amounts($log, [RoundRecorder::DEATHS])) ?: 1);
+      }
+    }
+    return $deaths;
+  }
+
+  /**
+   * Get when the first round or change of birds was.
+   */
+  public function firstEntry(): ?int {
+    $rounds = $this->entityTypeManager->getStorage('log')->getAggregateQuery()
+      ->accessCheck(FALSE)
+      ->condition('quick', ['daily_round', 'birds'], 'IN')
+      ->aggregate('timestamp', 'MIN', NULL, $first)
       ->execute();
+    return isset($rounds[0][$first]) ? (int) $rounds[0][$first] : NULL;
+  }
+
+  /**
+   * List the eggs that were gathered in a period, each entry by itself.
+   *
+   * @return array
+   *   Arrays with the keys day, kind (table or hatching), number and flock,
+   *   which is an ID, or NULL if it isn't known which one laid them.
+   */
+  public function gathered(int $from, int $to): array {
+    $kinds = array_flip(array_intersect_key(RoundRecorder::GRADES, Stock::ON_HAND));
+    $gathered = [];
+    foreach ($this->logs('harvest', array_keys($kinds), $from, $to) as $log) {
+      $flocks = array_column($log->get('asset')->getValue(), 'target_id');
+      foreach ($kinds as $label => $kind) {
+        if ($number = (int) array_sum($this->amounts($log, [$label]))) {
+          $gathered[] = [
+            'day' => Holds::day((int) $log->get('timestamp')->value),
+            'kind' => $kind,
+            'number' => $number,
+            'flock' => count($flocks) === 1 ? (int) $flocks[0] : NULL,
+          ];
+        }
+      }
+    }
+    return $gathered;
   }
 
   /**

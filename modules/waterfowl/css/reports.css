@@ -166,3 +166,31 @@
   font-weight: 700;
   list-style: none;
 }
+
+#waterfowl-for-sale {
+  width: 100%;
+  margin-block: 0.5rem;
+}
+
+.for-sale__buttons .button,
+.hatch-plan .button {
+  min-height: 3rem;
+  margin: 0;
+}
+
+.hatch-plan {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 24rem;
+  margin-block-end: 1.5rem;
+}
+
+.hatch-plan label {
+  font-weight: 700;
+}
+
+.hatch-plan .form-element {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+}

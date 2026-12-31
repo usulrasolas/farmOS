@@ -201,6 +201,17 @@ class WaterfowlSettingsForm extends ConfigFormBase {
     $form['count_days']['#description'] = $this->t('More days make a steadier average, and fewer days show a change sooner.');
     $form['count_error']['#description'] = $this->t('The larger this is, the more the daily counts must differ from the records before a band check is suggested.');
     $form['egg_keep_days']['#description'] = $this->t('An egg that was laid during a medicine hold stays on hold. A sale is checked against the holds of this many days back, unless you enter when the eggs were laid. Too low a number can miss old eggs.');
+    foreach (['latitude' => [$this->t('Latitude of the farm'), 90], 'longitude' => [$this->t('Longitude of the farm'), 180]] as $key => [$title, $max]) {
+      $form[$key] = [
+        '#type' => 'number',
+        '#title' => $title,
+        '#default_value' => $this->config('farm_waterfowl.settings')->get($key),
+        '#min' => -$max,
+        '#max' => $max,
+        '#step' => 'any',
+      ];
+    }
+    $form['longitude']['#description'] = $this->t('In degrees, and below zero west of London, so everywhere in the United States. With both, the dashboard knows when the sun sets, and asks whether the birds are shut in. The nearest town is close enough. Leave both blank to turn that off.');
     return parent::buildForm($form, $form_state);
   }
 
@@ -386,6 +397,10 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       }
       $seen[$same] = TRUE;
     }
+    $blank = array_map(fn (string $key) => trim((string) $form_state->getValue($key)) === '', ['latitude', 'longitude']);
+    if ($blank[0] !== $blank[1]) {
+      $form_state->setErrorByName($blank[0] ? 'latitude' : 'longitude', $this->t('Fill in both the latitude and the longitude, or neither.'));
+    }
     $names = [];
     foreach ($this->submittedBreeds($form_state) as $delta => $breed) {
       $name = mb_strtolower($breed['name']);
@@ -408,6 +423,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $order = array_map(fn (array $row) => (int) $row['weight'], $form_state->getValue('flock_order') ?: []);
     asort($order);
+    $degrees = fn (string $key): ?float => trim((string) $form_state->getValue($key)) === '' ? NULL : (float) $form_state->getValue($key);
     $this->config('farm_waterfowl.settings')
       ->set('flock_order', $order ? array_map(intval(...), array_keys($order)) : $this->config('farm_waterfowl.settings')->get('flock_order') ?? [])
       ->set('feeds', $this->submittedLines($form_state, 'feeds'))
@@ -421,6 +437,8 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       ->set('count_days', (int) $form_state->getValue('count_days'))
       ->set('count_error', (int) $form_state->getValue('count_error'))
       ->set('egg_keep_days', (int) $form_state->getValue('egg_keep_days'))
+      ->set('latitude', $degrees('latitude'))
+      ->set('longitude', $degrees('longitude'))
       ->save();
     parent::submitForm($form, $form_state);
   }

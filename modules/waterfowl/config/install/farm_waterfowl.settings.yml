@@ -38,6 +38,10 @@ band_colors:
   - Silver
   - Gold
   - Copper
+# Where the farm is, in degrees, to know when the sun sets. Blank turns off what
+# goes by it.
+latitude: null
+longitude: null
 # Weeks after the hatch, and days after each "Not yet", to ask about banding.
 band_weeks: 9
 band_again_days: 7

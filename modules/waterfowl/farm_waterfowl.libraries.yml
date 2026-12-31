@@ -58,6 +58,12 @@ birds:
     - core/drupalSettings
     - core/once
     - farm_waterfowl/daily_round
+for_sale:
+  js:
+    js/for_sale.js: { }
+  dependencies:
+    - core/drupal
+    - core/once
 links:
   css:
     theme:
