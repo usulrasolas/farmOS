@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Skip needless runs of the tests on GitHub in this fork #32](https://github.com/usulrasolas/farmOS/pull/32)
 - [Waterfowl: tests that don't depend on the second they run in #33](https://github.com/usulrasolas/farmOS/pull/33)
+- [Describe DuckDuckOS in the README #34](https://github.com/usulrasolas/farmOS/pull/34)
 - [Update Drupal core to 11.5 #1136](https://github.com/farmOS/farmOS/pull/1136)
 - [Update PHP GEOS and GeoPHP #1138](https://github.com/farmOS/farmOS/pull/1138)
 

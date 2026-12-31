@@ -1,3 +1,184 @@
+# DuckDuckOS
+
+[![Waterfowl tests](https://github.com/usulrasolas/farmOS/actions/workflows/waterfowl.yml/badge.svg?branch=4.x)](https://github.com/usulrasolas/farmOS/actions/workflows/waterfowl.yml)
+[![License](https://img.shields.io/badge/License-GPL%202.0%20or%20later-blue.svg)](LICENSE.txt)
+
+Record keeping for duck and goose flocks, laid out for a phone out at the pens.
+
+DuckDuckOS is derived from [farmOS®](https://farmOS.org), the open source farm
+record keeping application. This repository is a fork of
+[farmOS/farmOS](https://github.com/farmOS/farmOS) that adds two modules and
+some fixes:
+
+| Part | What it is |
+| --- | --- |
+| [`modules/waterfowl`](modules/waterfowl/README.md) | The forms, reminders and reports. Its README has every rule and formula |
+| [`modules/duckduckos`](modules/duckduckos/README.md) | The duck and goose look: colors, icons and logo. It changes no records, and is optional |
+| [Fixes to farmOS](#fixes-to-farmos) | Bugs found along the way, also offered to farmOS |
+
+The records are ordinary farmOS assets, logs and quantities, so farmOS's own
+pages can show them too. farmOS's own README is [further down](#farmos).
+
+## Features
+
+### Daily round
+
+- Eggs, feed, head counts and problems of all flocks on one page. **Eggs**,
+  **Feed** and **Count** buttons show only those boxes.
+- It asks before saving more eggs than a flock can lay, or eggs that somebody
+  else already entered.
+- Head counts from everyone go into a running average for each flock.
+- An entry is kept on the phone until the server confirms it. While the page is
+  open it is sent again if the connection drops, and it is never saved twice.
+- A blank box is a gap and not a zero, so a missed day doesn't lower an average.
+- Printed QR codes open the round at one flock.
+
+### Birds and bands
+
+- Look up a bird by the color and number of its band: age, parents, flock,
+  place and history.
+- Band checks list which birds are present, not seen or unexpected. Reminders to
+  band young go by their age.
+- Move a flock or single birds between places. Pairs and trios follow the flock
+  they are part of.
+- Photos of birds and problems, without the location where they were taken.
+- Trading cards of the birds, to print.
+
+### Hatching
+
+- Incubator batches, with reminders for candling, lockdown and the hatch.
+- Fertility and hatch rates by breed and by flock, and results for each pair.
+- A hatch planner that says how many eggs to set, and when, for a number of
+  young by a date. It goes by the hatch rates on record.
+- Young that hatched under a parent are recorded apart, so they don't change the
+  incubator's rates.
+
+### Medicine
+
+- Eggs and birds are on hold from the first dose until the withdrawal time is
+  over. The time comes from the label or a vet, and is never suggested.
+- A sale of something on hold is refused, unless a reason is entered. The reason
+  is kept with the sale.
+
+### Sales and purchases
+
+- Sales of table eggs, hatching eggs, young and adult birds, with a price list
+  and promises for a later day.
+- A list of what can be sold today, to paste into a post or a message.
+- Purchases of feed and supplies, with the cost a pound. This isn't an inventory.
+- Prices, sales and spending show only to users who have the permission.
+
+### Reports and reminders
+
+- Flock reports: eggs, feed, birds, losses, hatches, sales and spending. The egg
+  chart can show the length of the day.
+- Warnings of fewer eggs than usual, unusual deaths, low feed and a missing
+  backup.
+- A dashboard button for shutting the birds in at night, and an egg for each
+  batch that counts down to its hatch.
+- A predator almanac: losses by month and by the phase of the moon.
+
+## Requirements
+
+[Docker](https://www.docker.com) is all that the steps below need. Without it,
+see farmOS's [server requirements](https://farmOS.org/hosting/requirements).
+This branch, `4.x`, follows farmOS 4.x and has no releases of its own.
+
+## Install
+
+The official farmOS images don't have these modules, so build one from this
+repository:
+
+```sh
+git clone https://github.com/usulrasolas/farmOS.git
+cd farmOS
+docker build -t duckduckos \
+  --build-arg FARMOS_REPO=https://github.com/usulrasolas/farmOS.git \
+  --build-arg FARMOS_VERSION=4.x \
+  docker
+```
+
+1. Follow [farmOS in Docker](https://farmOS.org/hosting/docker) and
+   [Installing farmOS](https://farmOS.org/hosting/install), with `duckduckos` in
+   place of `farmos/farmos:x.y.z`.
+2. Turn on the modules. Leave out `duckduckos` to keep the look of farmOS:
+
+   ```sh
+   docker compose exec www drush en farm_waterfowl duckduckos
+   ```
+
+3. Add your flocks under **Quick forms > Flocks**. The other forms need them.
+4. Set the feeds, feeding groups, breeds and prices under **Setup > Settings >
+   Waterfowl**. With the latitude and longitude there, the night button and the
+   length of the day work too.
+
+[Setting up](modules/waterfowl/README.md#setting-up) has the details, and which
+permissions workers need.
+
+## Update
+
+Back up the database and the `sites` directory first. Then build the image again
+with the command above and `--no-cache`, because Docker would otherwise reuse the
+old code, and run:
+
+```sh
+docker compose up -d
+docker compose exec www drush updb
+docker compose exec www drush cr
+```
+
+## Tests
+
+With Docker running, this checks the code style and runs the tests of both modules:
+
+```sh
+modules/waterfowl/tests/run.sh
+```
+
+Add `code`, `kernel` or `browser` to run one part. GitHub runs all three for each
+pull request, and farmOS's own tests as well.
+
+## Fixes to farmOS
+
+This fork has the fixes below in farmOS's own code. Each was also offered to
+farmOS as a pull request, where its status shows:
+
+- Only prepopulate log assets that can be viewed ([#1158](https://github.com/farmOS/farmOS/pull/1158))
+- Fix KML export without notes and MultiLineString typo ([#1159](https://github.com/farmOS/farmOS/pull/1159))
+- Keep other changes when flags, owners or parents are assigned ([#1160](https://github.com/farmOS/farmOS/pull/1160))
+- Validate assets before archiving or unarchiving them ([#1161](https://github.com/farmOS/farmOS/pull/1161))
+- Fix server errors on asset pages with unusual URLs ([#1162](https://github.com/farmOS/farmOS/pull/1162))
+- Fix installing farm_ui_map alone and map layer colors ([#1163](https://github.com/farmOS/farmOS/pull/1163))
+- Keep the People page's last access times up to date ([#1164](https://github.com/farmOS/farmOS/pull/1164))
+- Keep terms in log quantities when terms are merged ([#1165](https://github.com/farmOS/farmOS/pull/1165))
+- Do not leave a log revision without a name ([#1166](https://github.com/farmOS/farmOS/pull/1166))
+- Do not offer blocked users as new owners ([#1167](https://github.com/farmOS/farmOS/pull/1167))
+- Set the owner when adding a log from a user's page ([#1168](https://github.com/farmOS/farmOS/pull/1168))
+- Save a location dropped beside another one as its sibling ([#1169](https://github.com/farmOS/farmOS/pull/1169))
+- Support dragging locations by touch ([#1170](https://github.com/farmOS/farmOS/pull/1170))
+- Show assets where their movable location is now ([#1171](https://github.com/farmOS/farmOS/pull/1171))
+
+Birds in a group inside another group also follow the outer group when it moves.
+farmOS has its own pull request for that
+([#1142](https://github.com/farmOS/farmOS/pull/1142)).
+
+Report a problem to [farmOS](https://github.com/farmOS/farmOS/issues) only if it
+also happens without the modules and fixes of this fork.
+
+## License and trademark
+
+DuckDuckOS is free software under the [GPL 2.0 or later](LICENSE.txt), like
+farmOS. Bundled parts with their own licenses are listed in the READMEs of the
+modules.
+
+farmOS is a registered trademark of Michael Stenta. DuckDuckOS is not affiliated
+with or endorsed by farmOS or its trademark owner.
+
+---
+
+Everything below is the README of farmOS, unchanged. Its badges, maintainers,
+sponsors and donation links are those of farmOS and not of this fork.
+
 # farmOS
 
 [![Licence](https://img.shields.io/badge/Licence-GPL%202.0-blue.svg)](https://opensource.org/licenses/GPL-2.0/)
