@@ -36,7 +36,7 @@ needs HTTPS too. If the logo changes, make the PNG files in `images/` again.
 - Icons and logo in `icons/` and `images/`: drawn for this project, under the
   same license as farmOS (GPL-2.0-or-later).
 - `fonts/fredoka-latin-600-normal.woff2`: Fredoka, SIL Open Font License 1.1
-  (`fonts/OFL.txt`).
+  (`fonts/OFL`).
 
 DuckDuckOS is derived from farmOS. farmOS is a trademark of its owners; see
 https://farmos.org/community/trademark.

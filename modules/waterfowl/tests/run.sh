@@ -45,8 +45,9 @@ for part in "${parts[@]}"; do
   echo "== $part"
   case $part in
     code)
-      in_site vendor/bin/phpcs "$modules/waterfowl" "$modules/duckduckos/src" "$modules/duckduckos/tests"
+      in_site vendor/bin/phpcs "$modules/waterfowl" "$modules/duckduckos"
       in_site vendor/bin/phpstan analyze --memory-limit 2G --no-progress "$modules/waterfowl" "$modules/duckduckos"
+      in_site vendor/bin/rector process --dry-run --no-progress-bar "$modules/waterfowl" "$modules/duckduckos"
       ;;
     kernel)
       start_database
