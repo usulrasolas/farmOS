@@ -1,0 +1,39 @@
+/**
+ * @file
+ * The button for a photo, and the photo that was picked.
+ */
+
+.waterfowl-photo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block: 0.75rem;
+}
+
+.waterfowl-photo .button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  margin: 0;
+}
+
+.waterfowl-photo .button:focus-within {
+  outline: 3px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.waterfowl-photo img {
+  max-width: 100%;
+  max-height: 12rem;
+  border-radius: 0.5rem;
+}
+
+.waterfowl-photo [role="status"] {
+  flex-basis: 100%;
+}
+
+.waterfowl-photo [hidden] {
+  display: none;
+}

@@ -463,6 +463,12 @@ class DailyRound extends QuickFormBase {
         '#rows' => 2,
         '#parents' => [...$problem, 'note'],
       ],
+      // The script fills this in and adds the button. Without it there is none.
+      'photo' => [
+        '#type' => 'hidden',
+        '#attributes' => ['data-photo' => TRUE],
+        '#parents' => [...$problem, 'photo'],
+      ],
     ];
     return $card;
   }

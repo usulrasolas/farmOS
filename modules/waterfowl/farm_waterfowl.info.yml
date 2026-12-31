@@ -4,6 +4,8 @@ type: module
 package: farmOS Contrib
 core_version_requirement: ^11
 dependencies:
+  - drupal:file
+  - drupal:image
   - drupal:options
   - farm:asset
   - farm:farm_animal

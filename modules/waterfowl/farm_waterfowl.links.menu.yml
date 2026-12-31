@@ -14,6 +14,11 @@ farm_waterfowl.plan:
   description: 'How many eggs to set, and when.'
   parent: farm_waterfowl.reports
   route_name: farm_waterfowl.plan
+farm_waterfowl.predators:
+  title: 'Predator almanac'
+  description: 'When predators came, by month and by moon.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.predators
 farm_waterfowl.for_sale:
   title: 'What I can sell today'
   description: 'A list of eggs and young for buyers, to copy or to share.'

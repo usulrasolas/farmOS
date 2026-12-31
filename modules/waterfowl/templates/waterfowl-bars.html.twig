@@ -7,6 +7,8 @@
  * - label: What the chart shows, for a screen reader.
  * - bars: One item for each bar, with title (when, and how much), height (in
  *   percent, or NULL without an entry).
+ * - line: The points of a line over the bars, in percent from the top left, or
+ *   nothing.
  * - start, top, end: The text under the chart.
  */
 #}
@@ -16,5 +18,8 @@
       {%- if bar.height is not null %}<span class="waterfowl-bars__bar" style="height: {{ bar.height }}%"></span>{% endif -%}
     </span>
   {% endfor %}
+  {% if line %}
+    <svg class="waterfowl-bars__line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ line }}"/></svg>
+  {% endif %}
 </div>
 <div class="waterfowl-bars__ends"><span>{{ start }}</span><span>{{ top }}</span><span>{{ end }}</span></div>

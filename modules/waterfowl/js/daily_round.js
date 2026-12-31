@@ -15,6 +15,8 @@
 
   const RETRY_MS = 30000;
   const TIMEOUT_MS = 20000;
+  // A photo takes a while where the signal is weak, so allow 5 KB in a second.
+  const SLOWEST = 5;
 
   /**
    * Make a random UUID. crypto.randomUUID() is missing on plain HTTP sites.
@@ -44,7 +46,7 @@
    */
   function fetchWithTimeout(url, options) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS + (options.body?.length ?? 0) / SLOWEST);
     return fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal, ...options })
       .finally(() => clearTimeout(timer));
   }
@@ -167,6 +169,7 @@
       });
       updateButton();
       showPart();
+      form.dispatchEvent(new Event('waterfowl:filled'));
     }
 
     /**
@@ -181,6 +184,11 @@
       });
       return root;
     }
+
+    /**
+     * Get the names of the boxes with a photo.
+     */
+    const photos = (fields) => Object.keys(fields).filter((name) => name.endsWith('[photo]'));
 
     /**
      * Whether anything was entered. A day says only when.
@@ -282,6 +290,7 @@
 
     function saveDraft() {
       const fields = getFields();
+      const { length } = Object.keys(fields);
       try {
         if (hasEntry(fields)) {
           localStorage.setItem(draftKey, JSON.stringify(fields));
@@ -291,7 +300,17 @@
         }
       }
       catch (e) {
-        // Without storage there is no draft, and the form still works.
+        // Without storage there is no draft, and the form still works. If only a
+        // photo is too much, keep the rest.
+        photos(fields).forEach((name) => delete fields[name]);
+        if (Object.keys(fields).length < length) {
+          try {
+            localStorage.setItem(draftKey, JSON.stringify(fields));
+          }
+          catch (error) {
+            // There is no room for that either.
+          }
+        }
       }
     }
 
@@ -711,6 +730,13 @@
         storeQueue([...queue(), item]);
       }
       catch (e) {
+        if (photos(fields).length && queue().length) {
+          // The other saves take up the room, and they are sent sooner or later.
+          event.preventDefault();
+          notice = { text: Drupal.t('There is no room on this phone for the photo until the other saves are sent. Remove the photo, or save again later.'), state: 'error' };
+          flush();
+          return;
+        }
         // This phone can't store it, so let the browser submit the form.
         return;
       }

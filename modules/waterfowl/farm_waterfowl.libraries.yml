@@ -8,6 +8,7 @@ daily_round:
     - core/drupal
     - core/drupalSettings
     - core/once
+    - farm_waterfowl/photo
 incubation:
   js:
     js/incubation.js: { }
@@ -15,6 +16,24 @@ incubation:
     - core/drupalSettings
     - core/once
     - farm_waterfowl/daily_round
+photo:
+  css:
+    theme:
+      css/photo.css: { }
+  js:
+    js/photo.js: { }
+  dependencies:
+    - core/drupal
+    - core/once
+card:
+  css:
+    theme:
+      css/card.css: { }
+  js:
+    js/card.js: { }
+  dependencies:
+    - core/once
+    - farm_waterfowl/photo
 hatch_results:
   css:
     theme:

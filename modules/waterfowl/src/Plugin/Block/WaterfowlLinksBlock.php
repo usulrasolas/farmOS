@@ -16,6 +16,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\farm_waterfowl\Controller\OverviewController;
 use Drupal\farm_waterfowl\Form\NightForm;
+use Drupal\farm_waterfowl\HatchReminders;
 use Drupal\farm_waterfowl\Night;
 use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
@@ -41,6 +42,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
     protected RouteProviderInterface $routeProvider,
     protected Reminders $reminders,
     protected Night $night,
+    protected HatchReminders $hatchReminders,
     protected FormBuilderInterface $formBuilder,
     protected AccountInterface $currentUser,
   ) {
@@ -51,7 +53,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(Reminders::class), $container->get(Night::class), $container->get('form_builder'), $container->get('current_user'));
+    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(Reminders::class), $container->get(Night::class), $container->get(HatchReminders::class), $container->get('form_builder'), $container->get('current_user'));
   }
 
   /**
@@ -146,6 +148,12 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       $build['night'] = $night;
     }
     $build += $often;
+    if ($eggs = $this->hatchReminders->countdown()) {
+      $build['eggs'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['waterfowl-links__eggs'], 'role' => 'group', 'aria-label' => $this->t('Days to the hatch')],
+      ] + $eggs;
+    }
     if ($rarely) {
       $build['more'] = [
         '#type' => 'details',

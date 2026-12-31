@@ -96,6 +96,14 @@ farm_waterfowl.plan:
   requirements:
     _permission: 'access asset collection,access log collection'
 
+farm_waterfowl.predators:
+  path: '/farm/waterfowl/predators'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\AlmanacController::predators'
+    _title: 'Predator almanac'
+  requirements:
+    _permission: 'access asset collection,access log collection'
+
 farm_waterfowl.for_sale:
   path: '/farm/waterfowl/for-sale'
   defaults:
@@ -119,6 +127,20 @@ farm_waterfowl.band:
     _title: 'Look up a band'
   requirements:
     _permission: 'access asset collection,access log collection'
+
+farm_waterfowl.card:
+  path: '/farm/waterfowl/card/{asset}'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\CardController::card'
+    _title: 'Trading card'
+  requirements:
+    _entity_access: 'asset.view'
+    asset: \d+
+  options:
+    parameters:
+      asset:
+        type: entity:asset
+        bundle: [animal]
 
 farm_waterfowl.pairs:
   path: '/farm/waterfowl/pairs'

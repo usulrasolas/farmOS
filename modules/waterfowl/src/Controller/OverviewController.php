@@ -93,6 +93,12 @@ class OverviewController extends ControllerBase {
     return $this->card((string) $bird->label(), [
       'facts' => $this->table([], $rows),
       'history' => $history ? $this->table([$this->t('When'), $this->t('What was recorded')], $history) : [],
+      'card' => [
+        '#type' => 'link',
+        '#title' => $bird->access('update') ? $this->t('Trading card, add a photo') : $this->t('Trading card'),
+        '#url' => Url::fromRoute('farm_waterfowl.card', ['asset' => $bird->id()]),
+        '#suffix' => '<br>',
+      ],
       'page' => ['#type' => 'link', '#title' => $this->t('Open the full record'), '#url' => $bird->toUrl()],
     ]);
   }
