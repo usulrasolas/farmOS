@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\farm_waterfowl\Kernel;
 
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Url;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_waterfowl\Controller\CardController;
+use Drupal\farm_waterfowl\Form\NameForm;
 use Drupal\farm_waterfowl\Form\PhotoForm;
 use Drupal\farm_waterfowl\InvalidRoundException;
 use Drupal\farm_waterfowl\Photos;
@@ -195,6 +197,24 @@ class PhotosTest extends WaterfowlTestBase {
     $state = (new FormState())->setValues(['photo' => 'hello']);
     \Drupal::formBuilder()->submitForm(PhotoForm::class, $state, $bird);
     $this->assertCount(1, $state->getErrors());
+
+    // Until it has a name, the title is what it is known by.
+    $title = '<h2>%s</h2>';
+    $this->assertStringContainsString('>Magpie Red 5</h2>', $html);
+    $bird->set('nickname', ['Mag', 'Maggie'])->save();
+    foreach (['  Lady   <Quack> ' => ['Lady <Quack>', 'Maggie'], 'Daisy' => ['Daisy', 'Maggie']] as $typed => $names) {
+      $state = (new FormState())->setValues(['name' => $typed]);
+      \Drupal::formBuilder()->submitForm(NameForm::class, $state, $bird);
+      $this->assertSame([], $state->getErrors());
+      $bird = Asset::load($bird->id());
+      $this->assertSame($names, array_column($bird->get('nickname')->getValue(), 'value'));
+      $this->assertStringContainsString(sprintf($title, Html::escape($names[0])), (string) $page($url)->getContent());
+      // The record keeps its own title, by which it is found everywhere else.
+      $this->assertSame('Magpie Red 5', $bird->label());
+    }
+    $state = (new FormState())->setValues(['name' => '']);
+    \Drupal::formBuilder()->submitForm(NameForm::class, $state, $bird);
+    $this->assertSame(['Maggie'], array_column(Asset::load($bird->id())->get('nickname')->getValue(), 'value'));
 
     // Only a bird has a card.
     $pen = $this->createPen('Pen');

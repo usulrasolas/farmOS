@@ -684,8 +684,15 @@ cause that nobody entered counts as not known.
 
 ### Photos of birds, and trading cards
 
-Look up a band and open **Trading card**. It shows the newest photo, the breed, the day it
-hatched and the parents. **Add a photo** is there for users who may change the bird.
+Look up a band and open **Trading card**. It shows the newest photo, the breed, the band,
+the day it hatched, the parents and the flock. Geese have a blue card and ducks a purple
+one. A photo is shown whole, and the number is that of the bird's record.
+
+A bird can have a name. Its card then has the name as the title, and otherwise the band.
+Enter it on the card, or as the first of the **Nicknames** on the full record. The record
+keeps its own title, so lists and logs go on showing the breed and the band.
+
+**Add a photo** is there for users who may change the bird.
 **Print** makes the card 2.5 × 3.5 inches, which fits the usual card sleeves. Adding a
 photo there needs a connection.
 

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - [Waterfowl: keep the day of late rounds, and don't refuse one sent twice #35](https://github.com/usulrasolas/farmOS/pull/35)
+- [Waterfowl: trading cards with a new look and names #36](https://github.com/usulrasolas/farmOS/pull/36)
 
 ### Removed
 
