@@ -1,7 +1,8 @@
 name: Tests and delivery
 on:
   schedule:
-    - cron: '0 8 * * *' # Run at 8AM UTC.
+    # Weekly in this fork: it finds what new versions of dependencies break.
+    - cron: '0 8 * * 1' # Run at 8AM UTC on Mondays.
   push:
     branches:
       - '4.x'
@@ -13,6 +14,12 @@ on:
     branches:
       - '4.x'
       - '4.[0-9]+.x'
+
+# A newer push to a pull request makes the older run useless. Other runs have
+# a group of their own, so that they always finish.
+concurrency:
+  group: deliver-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   FARMOS_DEV_BRANCH: 4.x
@@ -69,6 +76,8 @@ jobs:
 
   build-arm64:
     name: Build Docker ARM64 images
+    # Only the release of the official repository uses these.
+    if: github.repository == 'farmOS/farmOS'
     runs-on: ubuntu-22.04-arm
     steps:
       - name: Checkout the repository
