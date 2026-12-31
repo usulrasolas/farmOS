@@ -22,6 +22,11 @@ class LossWatch {
   protected const int BEFORE = 90;
 
   /**
+   * How many days before are enough to say what is usual.
+   */
+  protected const int ENOUGH = 28;
+
+  /**
    * Where to report sick or dead birds in the United States (USDA APHIS).
    */
   protected const string PHONE = '1-866-536-7593';
@@ -49,13 +54,22 @@ class LossWatch {
       $usual = $this->reports->deaths($since - self::BEFORE * 86400, $since) * self::DAYS / max(self::DAYS, $days);
     }
     $limit = LossMath::limit($usual);
-    return $deaths < $limit ? NULL : $this->t('@deaths birds died in @days days, not counting predators. About @usual is usual, and by chance it is @limit or more less than once in 100 weeks. Ask a vet, or call the USDA at @phone.', [
+    if ($deaths < $limit) {
+      return NULL;
+    }
+    $values = [
       '@deaths' => $deaths,
       '@days' => self::DAYS,
+      '@before' => (int) $days,
       '@usual' => round($usual, 1),
       '@limit' => $limit,
       '@phone' => self::PHONE,
-    ]);
+    ];
+    return match (TRUE) {
+      $days < self::ENOUGH => $this->t('@deaths birds died in @days days, not counting predators. The records are too short to say what is usual. Ask a vet, or call the USDA at @phone.', $values),
+      $usual <= 0 => $this->t('@deaths birds died in @days days, not counting predators. None died in the @before days before that. Ask a vet, or call the USDA at @phone.', $values),
+      default => $this->t('@deaths birds died in @days days, not counting predators. About @usual is usual, and by chance it is @limit or more less than once in 100 weeks. Ask a vet, or call the USDA at @phone.', $values),
+    };
   }
 
 }

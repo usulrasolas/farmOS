@@ -188,9 +188,43 @@ class AheadTest extends WaterfowlTestBase {
     // There are no birds on record to take these from.
     [$log] = $this->save(RoundRecorder::class, ['flocks' => [$this->ducks->id() => ['problem' => ['kind' => 'died', 'number' => '2']]]]);
     $this->assertSame('pending', $log->get('status')->value);
-    $this->assertStringStartsWith('2 birds died', (string) $watch->warning());
+    $this->assertSame('2 birds died in 7 days, not counting predators. The records are too short to say what is usual. Ask a vet, or call the USDA at 1-866-536-7593.', (string) $watch->warning());
     $log->set('loss_cause', 'predator')->save();
     $this->assertNull($watch->warning());
+  }
+
+  /**
+   * Without a death before, there is no usual number to name.
+   */
+  public function testNoDeathsBefore(): void {
+    $this->save(RoundRecorder::class, ['flocks' => [$this->ducks->id() => ['count' => '40']]], 47);
+    $this->save(RoundRecorder::class, ['flocks' => [$this->ducks->id() => ['problem' => ['kind' => 'died', 'number' => '2']]]]);
+    $this->assertStringContainsString('predators. None died in the 40 days before that. Ask', (string) \Drupal::service(LossWatch::class)->warning());
+  }
+
+  /**
+   * Young that hatched today have no age yet.
+   */
+  public function testHatchedToday(): void {
+    $this->hatch(4, 0);
+    $this->assertSame(['4 Runner ducklings, hatched today'], \Drupal::service(ForSale::class)->read()['lines']);
+  }
+
+  /**
+   * The planner's page works before there are enough hatches to go by.
+   */
+  public function testPlanPageWithFewHatches(): void {
+    $page = function (): string {
+      $request = new Request(['number' => '12', 'breed' => 'Runner', 'day' => $this->day(60)]);
+      $build = \Drupal::classResolver(AheadController::class)->plan($request);
+      return (string) \Drupal::service('renderer')->renderInIsolation($build);
+    };
+    $this->assertStringContainsString('Set the Runner eggs by', $page());
+    $batch = $this->save(IncubationRecorder::class, ['set' => ['flock' => $this->ducks->id(), 'breed' => 'Runner', 'eggs' => '15', 'date' => $this->day(-40)]])[0]->get('asset')->entity;
+    $this->save(IncubationRecorder::class, ['batches' => [$batch->id() => ['hatched' => '10', 'date' => $this->day(-12)]]]);
+    $html = $page();
+    $this->assertStringContainsString('Set the Runner eggs by', $html);
+    $this->assertStringContainsString('at least 30 eggs', $html);
   }
 
   /**

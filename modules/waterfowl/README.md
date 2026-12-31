@@ -686,8 +686,9 @@ follow the Poisson distribution, so
 P(X ≥ k) = 1 − Σ (i = 0 to k − 1) e^−λ λ^i ÷ i!
 
 The warning comes at the smallest k with P(X ≥ k) < 0.01, and never for one death. With
-λ = 0.5 that is k = 4: P(X ≥ 3) = 0.014 and P(X ≥ 4) = 0.002. The number to call is that
-of the USDA for sick birds.
+λ = 0.5 that is k = 4: P(X ≥ 3) = 0.014 and P(X ≥ 4) = 0.002. If λ = 0, k is
+2. The warning names no chance then, nor with less than 28 days before to go by. The
+number to call is that of the USDA for sick birds.
 
 ### Planning a hatch
 

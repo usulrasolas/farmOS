@@ -89,7 +89,8 @@ class AheadController extends ControllerBase {
    */
   protected function planCard(array $plan, string $breed, int $number): array {
     $values = [
-      '@eggs' => $plan['eggs'],
+      // Unknown without enough hatches, and then no text has it.
+      '@eggs' => (string) $plan['eggs'],
       '@breed' => $breed,
       '@day' => Holds::format($plan['set']),
       '@hatched' => $plan['hatched'],

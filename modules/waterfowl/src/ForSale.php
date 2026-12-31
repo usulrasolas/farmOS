@@ -185,6 +185,7 @@ class ForSale {
       $days = $hatched ? max(0, EggBatches::days($hatched, $now)) : NULL;
       $age = match (TRUE) {
         $days === NULL => NULL,
+        $days === 0 => (string) $this->t('hatched today'),
         $days < 14 => (string) $this->formatPlural($days, '1 day old', '@count days old'),
         default => (string) $this->formatPlural(intdiv($days, 7), '1 week old', '@count weeks old'),
       };
