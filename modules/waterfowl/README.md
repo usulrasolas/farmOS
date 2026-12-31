@@ -28,7 +28,7 @@ It doesn't change any other farmOS module.
 3. To record eggs by breeding pair or trio, add those the same way and pick their
    flock under **Part of**. They then show under that flock. Eggs that can't be
    matched to a pair go in the flock's own boxes.
-4. To record feed, open **Setup > Settings > Waterfowl**
+4. To record feed, open **Setup > Waterfowl settings**
    (`/farm/settings/waterfowl`) and add a feeding group for each set of flocks
    that eat together, with the unit you measure in. The same page has the list of
    feeds to pick from.
@@ -43,6 +43,9 @@ list and page. They can still say on the Birds form that a bird was sold, withou
 price. The quantities are recognized by their labels (Price, Cost, Sold, Table eggs
 sold, Hatching eggs sold, Feed bought, Bags and Items), so don't use these for other
 logs that workers should see.
+
+Managers can also change the waterfowl settings, and workers can't. Users, roles, modules
+and the settings of the site itself are for administrators only.
 
 The daily round needs permission to create harvest and observation logs, and to see assets,
 logs and quantities. Feed boxes show only to users who may create input logs.
@@ -159,7 +162,7 @@ somebody typed is left alone.
 ### What is on top
 
 Eggs come first until noon, and feed after that. The order of the flocks is set under
-**Setup > Settings > Waterfowl**, and flocks that aren't in it come last by name. A flock
+**Setup > Waterfowl settings**, and flocks that aren't in it come last by name. A flock
 with no birds on record and no entries for 14 days is folded to one line. That doesn't
 happen while no flock has its number of birds entered.
 

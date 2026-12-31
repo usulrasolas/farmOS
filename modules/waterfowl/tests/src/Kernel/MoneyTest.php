@@ -65,6 +65,28 @@ class MoneyTest extends WaterfowlTestBase {
   }
 
   /**
+   * A manager has every page of the farm, but not those of the site itself.
+   */
+  public function testManager(): void {
+    $manager = $this->createUser([], NULL, FALSE, ['roles' => ['farm_manager']]);
+    $helper = $this->createUser([], NULL, FALSE, ['roles' => ['farm_worker', 'waterfowl_money']]);
+    $routes = array_filter(
+      array_keys(\Drupal::service('router.route_provider')->getAllRoutes()->getArrayCopy()),
+      // The pages about one bird or year have a parameter.
+      fn (string $name) => preg_match('/^farm(_waterfowl|\.quick)\./', $name) && !in_array($name, ['farm_waterfowl.card', 'farm_waterfowl.money_csv'], TRUE),
+    );
+    $this->assertContains('farm_waterfowl.settings', $routes);
+    $this->assertContains('farm.quick.daily_round', $routes);
+    foreach ($routes as $route) {
+      $this->assertTrue(Url::fromRoute($route)->access($manager), $route);
+    }
+    $this->assertFalse(Url::fromRoute('farm_waterfowl.settings')->access($helper));
+    foreach (['administer site configuration', 'administer users', 'administer permissions', 'administer modules', 'administer farm settings', 'install farm modules'] as $permission) {
+      $this->assertFalse($manager->hasPermission($permission), $permission);
+    }
+  }
+
+  /**
    * A worker sees no money until they get the role for it.
    */
   public function testRoles(): void {

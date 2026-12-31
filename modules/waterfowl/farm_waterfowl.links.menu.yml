@@ -34,3 +34,8 @@ farm_waterfowl.pen_codes:
   description: 'Print a code for each pen that opens the daily round at its flock.'
   parent: farm_waterfowl.reports
   route_name: farm_waterfowl.pen_codes
+farm_waterfowl.settings:
+  title: 'Waterfowl settings'
+  description: 'Feeds, feeding groups, breeds, prices, band colors and where the farm is.'
+  parent: farm.setup
+  route_name: farm_waterfowl.settings
