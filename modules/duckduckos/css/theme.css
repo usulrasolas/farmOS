@@ -310,3 +310,8 @@ html body .daily-round__status .button {
   min-width: 0;
   min-inline-size: 0;
 }
+
+/* The path above the title was wider than a phone on the page of a record. */
+.region-breadcrumb .gin-breadcrumb__list {
+  white-space: normal;
+}

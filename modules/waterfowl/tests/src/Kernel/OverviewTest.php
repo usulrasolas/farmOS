@@ -118,7 +118,7 @@ class OverviewTest extends WaterfowlTestBase {
       $this->assertSame(3, $rows[$this->pair->id()]['eggs']);
     }
     $this->assertSame([6, 4], [$rows[$this->pair->id()]['set'], $rows[$this->pair->id()]['hatched']]);
-    $this->assertStringContainsString('66.7%', $this->page('farm_waterfowl.pairs', ['year' => $year]));
+    $this->assertStringContainsString('66.7%', $this->page('farm_waterfowl.pairs', ['year' => (string) $year]));
   }
 
   /**

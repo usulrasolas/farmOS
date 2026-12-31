@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Update Drupal core to 11.5 #1136](https://github.com/farmOS/farmOS/pull/1136)
 - [Update PHP GEOS and GeoPHP #1138](https://github.com/farmOS/farmOS/pull/1138)
 
+### Fixed
+
+- [Waterfowl: keep the day of late rounds, and don't refuse one sent twice #35](https://github.com/usulrasolas/farmOS/pull/35)
+
 ### Removed
 
 - [Drop support for ARM32 (`linux/arm/v7`) Docker images #1139](https://github.com/farmOS/farmOS/pull/1139)

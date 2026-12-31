@@ -517,6 +517,10 @@ class DailyRound extends QuickFormBase {
    * {@inheritdoc}
    */
   public function validateForm(array &$form, FormStateInterface $form_state) {
+    // Sending the same page again saves nothing, and submitForm() says so.
+    if ($this->recorder->wasSaved((string) $form_state->getValue('round_id'))) {
+      return;
+    }
     try {
       $this->recorder->validate($form_state->getValues());
     }
