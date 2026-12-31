@@ -48,33 +48,18 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
   }
 
   /**
-   * {@inheritdoc}
+   * Build the links that the user may open.
+   *
+   * @param array $links
+   *   The titles, keyed by route.
+   * @param \Drupal\Core\Cache\CacheableMetadata $cache
+   *   Collects what the access depends on.
+   *
+   * @return array
+   *   The links, keyed by the end of the route.
    */
-  public function build() {
-    $links = [
-      'farm.quick.daily_round' => $this->t('Daily round'),
-      'farm.quick.sales' => $this->t('Sales'),
-      'farm.quick.purchases' => $this->t('Purchases'),
-      'farm.quick.incubation' => $this->t('Incubation'),
-      'farm.quick.birds' => $this->t('Birds'),
-      'farm.quick.move' => $this->t('Move'),
-      'farm.quick.band_check' => $this->t('Band check'),
-      'farm.quick.medicine' => $this->t('Medicine'),
-      'farm.quick.flocks' => $this->t('Flocks'),
-      'farm_waterfowl.reports' => $this->t('Flock reports'),
-      'farm_waterfowl.hatches' => $this->t('Hatch results'),
-    ];
-    $build = [
-      '#type' => 'container',
-      '#attributes' => ['class' => ['waterfowl-links']],
-      '#attached' => ['library' => ['farm_waterfowl/links']],
-    ];
-    $build += $this->reminderLists($this->reminders->build(FALSE), 'waterfowl-links__reminders');
-    if (Url::fromRoute('farm_waterfowl.band')->access()) {
-      $build['band'] = OverviewController::bandForm();
-    }
-    // The reminders change with the day, also when nothing is saved.
-    $cache = (new CacheableMetadata())->setCacheMaxAge(0);
+  protected function links(array $links, CacheableMetadata $cache): array {
+    $build = [];
     // A quick form that was turned off has no route.
     $routes = $this->routeProvider->getRoutesByNames(array_keys($links));
     foreach (array_intersect_key($links, $routes) as $route => $title) {
@@ -90,6 +75,53 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
           '#attributes' => ['class' => ['waterfowl-links__link', "waterfowl-links__link--$name"]],
         ];
       }
+    }
+    return $build;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function build() {
+    // The reminders change with the day, also when nothing is saved.
+    $cache = (new CacheableMetadata())->setCacheMaxAge(0);
+    $first = $this->links(['farm.quick.daily_round' => $this->t('Daily round')], $cache);
+    foreach ($first as &$link) {
+      $link['#attributes']['class'][] = 'waterfowl-links__link--wide';
+    }
+    unset($link);
+    $often = $this->links([
+      'farm.quick.sales' => $this->t('Sales'),
+      'farm.quick.purchases' => $this->t('Purchases'),
+      'farm.quick.incubation' => $this->t('Incubation'),
+      'farm.quick.birds' => $this->t('Birds'),
+      'farm.quick.medicine' => $this->t('Medicine'),
+    ], $cache);
+    $rarely = $this->links([
+      'farm.quick.move' => $this->t('Move'),
+      'farm.quick.band_check' => $this->t('Band check'),
+      'farm.quick.flocks' => $this->t('Flocks'),
+      'farm_waterfowl.reports' => $this->t('Flock reports'),
+      'farm_waterfowl.hatches' => $this->t('Hatch results'),
+    ], $cache);
+    $build = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['waterfowl-links']],
+      '#attached' => ['library' => ['farm_waterfowl/links']],
+    ];
+    $build += $first;
+    $build += $this->reminderLists($this->reminders->build(FALSE), 'waterfowl-links__reminders');
+    $build += $often;
+    if ($rarely) {
+      $build['more'] = [
+        '#type' => 'details',
+        '#title' => $this->t('More'),
+        '#attributes' => ['class' => ['waterfowl-links__more']],
+        'links' => ['#type' => 'container', '#attributes' => ['class' => ['waterfowl-links__fold']]] + $rarely,
+      ];
+    }
+    if (Url::fromRoute('farm_waterfowl.band')->access()) {
+      $build['band'] = OverviewController::bandForm();
     }
     // A phone shows these instead of the tables with tasks, the map and the
     // totals, which the last link brings back.

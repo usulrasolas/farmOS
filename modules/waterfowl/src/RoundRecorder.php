@@ -23,6 +23,7 @@ use Drupal\quantity\Entity\QuantityInterface;
  *   'id' => 'a UUID that is new for each round',
  *   'timestamp' => 1767052800,
  *   'day' => ['date' => '2025-12-29, if it is about an earlier day'],
+ *   'sure' => [(key of a question) => '1, if the answer was yes'],
  *   'doses' => [(log ID of a medicine) => '1, if it was given again'],
  *   'open' => [
  *     (log ID of a report about sick birds) => ['status' => 'better, treated or died'],
@@ -99,6 +100,7 @@ class RoundRecorder extends RecorderBase {
     protected FeedGroups $feedGroups,
     protected BirdRecorder $birdRecorder,
     protected Reminders $reminders,
+    protected EggCheck $eggCheck,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -143,6 +145,25 @@ class RoundRecorder extends RecorderBase {
       }
       return $logs;
     });
+  }
+
+  /**
+   * Find out whether something in a round has to be asked before it is saved.
+   *
+   * Saving doesn't ask by itself. A round that was saved already isn't asked
+   * about, because the phone only waits to hear that.
+   *
+   * @return array|null
+   *   A question from EggCheck::question(), or NULL.
+   *
+   * @throws \Drupal\farm_waterfowl\InvalidRoundException
+   */
+  public function question(array $round): ?array {
+    if (isset($round['id']) && $this->wasSaved($this->checkId($round))) {
+      return NULL;
+    }
+    $sure = array_filter(is_array($round['sure'] ?? NULL) ? $round['sure'] : [], $this->isFilled(...));
+    return $this->eggCheck->question($this->validate($round)['flocks'], $this->day($round), $this->time->getCurrentTime(), $sure);
   }
 
   /**

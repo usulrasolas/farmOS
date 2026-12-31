@@ -203,7 +203,12 @@ class Sales extends QuickFormBase {
       '#type' => 'details',
       '#title' => $this->t('Buyer, or promised for later'),
       '#attributes' => ['class' => ['daily-round__flock', 'daily-round__set']],
-      'name' => $this->textField($this->t('Buyer'), ['buyer', 'name'], 255),
+      'name' => array_merge_recursive($this->textField($this->t('Buyer'), ['buyer', 'name'], 255), ['#attributes' => ['list' => 'waterfowl-buyers']]),
+      'names' => [
+        '#type' => 'inline_template',
+        '#template' => '<datalist id="waterfowl-buyers">{% for name in names %}<option value="{{ name }}"></option>{% endfor %}</datalist>',
+        '#context' => ['names' => $this->sales->buyers()],
+      ],
       'promise' => [
         '#type' => 'date',
         '#title' => $this->t('Not handed over yet? Promised for'),

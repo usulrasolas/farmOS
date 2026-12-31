@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [Waterfowl: safer daily round, shorter dashboard, tests on GitHub #29](https://github.com/usulrasolas/farmOS/pull/29)
+
 ### Changed
 
 - [Update Drupal core to 11.5 #1136](https://github.com/farmOS/farmOS/pull/1136)

@@ -41,9 +41,24 @@ class RoundController extends ControllerBase {
   /**
    * Save the daily round in the request body.
    *
-   * The answer also has what was saved today, for a page that stays open.
+   * The answer also has what was saved today, for a page that stays open. If
+   * something has to be asked first, the answer has a question and nothing is
+   * saved. A page from before there were questions shows it as an error.
    */
   public function save(Request $request): JsonResponse {
+    $round = json_decode($request->getContent(), TRUE);
+    if (is_array($round) && ($round['uid'] ?? NULL) === (int) $this->currentUser()->id()) {
+      try {
+        $question = $this->recorder->question($round);
+      }
+      catch (InvalidRoundException) {
+        // Saving says what is wrong.
+        $question = NULL;
+      }
+      if ($question) {
+        return new JsonResponse(['message' => $question['message'], 'question' => $question], 422);
+      }
+    }
     return $this->receive($request, $this->recorder->record(...), fn () => ['today' => (object) $this->summary->lines()]);
   }
 
