@@ -1,0 +1,27 @@
+name: Waterfowl tests
+on:
+  push:
+    branches:
+      - '4.x'
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run useless.
+concurrency:
+  group: waterfowl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [code, kernel, browser]
+    steps:
+      - uses: actions/checkout@v7
+      - run: modules/waterfowl/tests/run.sh ${{ matrix.part }}
