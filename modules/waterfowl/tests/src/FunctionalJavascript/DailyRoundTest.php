@@ -264,6 +264,58 @@ class DailyRoundTest extends RoundBrowserTestBase {
   }
 
   /**
+   * Numbers typed on one day and saved on the next keep their day.
+   */
+  public function testTypedYesterday(): void {
+    $session = $this->getSession();
+    $page = $session->getPage();
+    $day = fn () => $page->findField('day[date]')->getValue();
+    $press = fn () => $page->find('css', '.daily-round [type=submit]')->press();
+    $yesterday = $session->evaluateScript("new Date(Date.now() - 86400000).toLocaleDateString('sv')");
+    $name = date('D, M j', strtotime($yesterday));
+    // Turn the clock of the phone back a day while this is typed.
+    $early = "window.realDate = Date; window.Date = class extends realDate { constructor(...parts) { super(...(parts.length ? parts : [realDate.now() - 86400000])); } static now() { return realDate.now() - 86400000; } };";
+    $late = 'window.Date = window.realDate;';
+
+    // The page is closed and opened again.
+    $session->executeScript($early);
+    $page->fillField($this->eggs, '12');
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus("What you typed on $name is still here");
+    $this->assertSame('12', $this->eggValue());
+    $this->assertSame($yesterday, $day());
+    $this->assertSame("Save 1 entry for $name", $this->buttonText());
+    // It can be of today after all.
+    $page->pressButton('Yesterday');
+    $this->assertSame('', $day());
+    $this->drupalGet('quick/daily_round');
+    $this->waitForStatus('What you typed earlier');
+    $this->assertSame('', $day());
+    $page->fillField($this->eggs, '');
+
+    // The page stays open, and is saved in the morning.
+    $session->executeScript($early);
+    $page->fillField($this->eggs, '7');
+    $session->executeScript($late);
+    $press();
+    $this->waitForStatus("It will be saved for $name");
+    $this->assertSame(0, $this->logCount());
+    $press();
+    $this->waitForStatus('Saved 1 record');
+    $logs = \Drupal::entityTypeManager()->getStorage('log')->loadMultiple();
+    $this->assertSame("$yesterday 12:00", date('Y-m-d H:i', (int) reset($logs)->get('timestamp')->value));
+
+    // A round that was refused is put back in the form a day later.
+    $session->executeScript($early);
+    $this->saveEggs('1x');
+    $this->waitForStatus('must be a whole number');
+    $session->executeScript($late);
+    $page->pressButton('Change it');
+    $this->assertSame($yesterday, $day());
+    $this->waitForStatus("It will be saved for $name");
+  }
+
+  /**
    * Yesterday is one tap, says so on the button, and is over after the save.
    */
   public function testYesterday(): void {

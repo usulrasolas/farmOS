@@ -134,9 +134,11 @@ class RoundRecorder extends RecorderBase {
    */
   public function record(array $round): array {
     $id = $this->checkId($round);
-    ['feed' => $feed, 'flocks' => $entries, 'doses' => $doses, 'open' => $open, 'stock' => $stock] = $this->validate($round);
-    $timestamp = $this->day($round);
-    return $this->saveOnce($id, function () use ($feed, $entries, $doses, $open, $stock, $timestamp) {
+    // It is checked only once its ID is claimed. A round that was saved already
+    // closed its own reports, so by itself it would be refused.
+    return $this->saveOnce($id, function () use ($round) {
+      ['feed' => $feed, 'flocks' => $entries, 'doses' => $doses, 'open' => $open, 'stock' => $stock] = $this->validate($round);
+      $timestamp = $this->day($round);
       $logs = [
         ...array_map(fn (array $dose) => $this->createDoseLog($dose, $timestamp), array_values($doses)),
         ...array_map(fn (array $report) => $this->answerReport($report, $timestamp), array_values($open)),
@@ -222,8 +224,12 @@ class RoundRecorder extends RecorderBase {
     }
     $filled = fn (mixed $values): array => array_filter(is_array($values) ? $values : [], $this->isFilled(...));
     $doses = [];
-    foreach ($filled($round['doses'] ?? NULL) as $id => $given) {
-      $doses[] = $this->reminders->doses()[$id]
+    $given = $filled($round['doses'] ?? NULL);
+    // As of the time of entry, because a phone may send it a day later, or as
+    // of the day that the round is about.
+    $listed = $given ? $this->reminders->doses($this->checkTime($round)) + $this->reminders->doses($now) : [];
+    foreach (array_keys($given) as $id) {
+      $doses[] = $listed[$id]
         ?? $this->refuse($this->t('That medicine doesn’t go on today. Look at the Medicine form.'));
     }
     $open = [];

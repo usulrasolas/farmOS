@@ -17,6 +17,8 @@
   const TIMEOUT_MS = 20000;
   // A photo takes a while where the signal is weak, so allow 5 KB in a second.
   const SLOWEST = 5;
+  // Says in a draft on which day it was typed. No box has such a name.
+  const TYPED = '@typed';
 
   /**
    * Make a random UUID. crypto.randomUUID() is missing on plain HTTP sites.
@@ -27,6 +29,21 @@
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
     return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+  }
+
+  /**
+   * Write a day of this phone's calendar as a date box does: 2026-12-31.
+   */
+  function isoDay(date = new Date()) {
+    const two = (number) => String(number).padStart(2, '0');
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  }
+
+  /**
+   * Write such a day for people: Thu, Dec 31.
+   */
+  function dayName(day) {
+    return new Date(`${day}T12:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   }
 
   /**
@@ -92,13 +109,15 @@
     // Why the last send didn't get through: offline or login.
     let trouble = 'offline';
     // The day of the lines that say what was saved today.
-    let shownDay = new Date().toDateString();
+    let shownDay = isoDay();
     // The box for an earlier day, which only the daily round has.
     const dayBox = inputs.find((input) => input.name === 'day[date]');
     // The day that the lines are about, where a blank is today.
     let linesDay = '';
     // The lines of today, while those of another day are shown.
     let todayNodes = null;
+    // The day on which what is in the form was typed, or blank without entries.
+    let typedDay = '';
     // The rounds that the server had a problem with since the last try.
     const aside = new Set();
     // The part of the round that the buttons on top show.
@@ -204,8 +223,7 @@
       button.value = count ? Drupal.formatPlural(count, 'Save 1 entry', 'Save @count entries') : Drupal.t('Save');
       const day = dayBox ? dayBox.value : '';
       if (day) {
-        const name = new Date(`${day}T12:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-        button.value = Drupal.t('@save for @day', { '@save': button.value, '@day': name });
+        button.value = Drupal.t('@save for @day', { '@save': button.value, '@day': dayName(day) });
       }
       form.classList.toggle('daily-round--earlier', !!day);
     }
@@ -291,9 +309,11 @@
     function saveDraft() {
       const fields = getFields();
       const { length } = Object.keys(fields);
+      typedDay = hasEntry(fields) ? typedDay || isoDay() : '';
+      const keep = () => localStorage.setItem(draftKey, JSON.stringify({ ...fields, [TYPED]: typedDay }));
       try {
         if (hasEntry(fields)) {
-          localStorage.setItem(draftKey, JSON.stringify(fields));
+          keep();
         }
         else {
           localStorage.removeItem(draftKey);
@@ -305,7 +325,7 @@
         photos(fields).forEach((name) => delete fields[name]);
         if (Object.keys(fields).length < length) {
           try {
-            localStorage.setItem(draftKey, JSON.stringify(fields));
+            keep();
           }
           catch (error) {
             // There is no room for that either.
@@ -376,11 +396,13 @@
           else {
             setFields(item.fields);
             changeDay();
+            typedDay = isoDay(new Date(item.round.timestamp * 1000));
+            const old = keepDay();
             saveDraft();
             storeQueue(queue().filter((other) => other.round.id !== item.round.id));
             // A box or a feed that is gone can't be filled in, so go on saying why.
             const gone = Object.entries(item.fields).some(([name, value]) => !inputs.some((input) => input.name === name && input.value === value));
-            notice = gone ? { text: item.error, state: 'error' } : null;
+            notice = gone ? { text: item.error, state: 'error' } : old;
           }
           render();
         });
@@ -495,7 +517,7 @@
      * Show what was saved on a day, on each flock and feeding group.
      */
     function showLines(lines) {
-      shownDay = new Date().toDateString();
+      shownDay = isoDay();
       dayLines().forEach((element) => {
         const key = element.dataset.today;
         const data = lines[key];
@@ -560,6 +582,51 @@
     }
 
     /**
+     * Forget the lines that say what was saved today once it is another day.
+     */
+    function forgetToday() {
+      if (shownDay === isoDay()) {
+        return;
+      }
+      todayNodes = null;
+      if (linesDay) {
+        shownDay = isoDay();
+      }
+      else {
+        showLines({});
+      }
+    }
+
+    /**
+     * Keep the day of what was typed on an earlier day and not saved.
+     *
+     * Without this it would be saved as of today. Only the daily round has one
+     * box for the day. The other forms ask to check their dates.
+     *
+     * @return {object|null}
+     *   A notice that says so, or null if there is nothing to say.
+     */
+    function keepDay() {
+      if (!typedDay || typedDay >= isoDay() || !hasEntry(getFields())) {
+        return null;
+      }
+      const day = dayName(typedDay);
+      if (!dayBox) {
+        return { text: Drupal.t('What you typed on @day is still here. It is not saved yet. Check the dates before you save it.', { '@day': day }), state: 'info' };
+      }
+      if (dayBox.value) {
+        return null;
+      }
+      forgetToday();
+      dayBox.value = typedDay;
+      changeDay();
+      // From here on the box says the day, and it can be blanked for today.
+      typedDay = isoDay();
+      saveDraft();
+      return { text: Drupal.t('What you typed on @day is still here. It is not saved yet. It will be saved for @day, unless you change the day.', { '@day': day }), state: 'info' };
+    }
+
+    /**
      * Add the button that picks yesterday with one tap.
      */
     function addYesterday() {
@@ -570,8 +637,7 @@
       yesterday.addEventListener('click', () => {
         const date = new Date();
         date.setDate(date.getDate() - 1);
-        const two = (number) => String(number).padStart(2, '0');
-        const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+        const day = isoDay(date);
         // A second tap goes back to today.
         dayBox.value = dayBox.value === day ? '' : day;
         dayBox.dispatchEvent(new Event('input', { bubbles: true }));
@@ -717,6 +783,14 @@
         }
         return;
       }
+      const old = dayBox && keepDay();
+      if (old) {
+        // It got late since this was typed. Show the day before it is saved.
+        event.preventDefault();
+        notice = old;
+        render();
+        return;
+      }
       const item = {
         fields,
         round: {
@@ -774,10 +848,12 @@
     window.addEventListener('online', flush);
     document.addEventListener('visibilitychange', () => {
       // A page that stayed open overnight has the lines of the day before.
-      if (!document.hidden && shownDay !== new Date().toDateString()) {
-        todayNodes = null;
-        if (!linesDay) {
-          showLines({});
+      if (!document.hidden && shownDay !== isoDay()) {
+        forgetToday();
+        const old = keepDay();
+        if (old) {
+          notice = old;
+          render();
         }
       }
       if (!document.hidden && queue().length) {
@@ -800,12 +876,13 @@
       addParts();
     }
     const reloaded = notice !== null;
-    const draft = read(draftKey, null);
-    if (draft) {
+    const { [TYPED]: typed, ...draft } = read(draftKey, {});
+    if (hasEntry(draft)) {
       setFields(draft);
       changeDay();
       showAverages();
-      notice = { text: Drupal.t('What you typed earlier is still here. It is not saved yet.'), state: 'info' };
+      typedDay = typed ?? isoDay();
+      notice = keepDay() ?? { text: Drupal.t('What you typed earlier is still here. It is not saved yet.'), state: 'info' };
     }
     showFlock(form);
     if (reloaded && !queue().length) {

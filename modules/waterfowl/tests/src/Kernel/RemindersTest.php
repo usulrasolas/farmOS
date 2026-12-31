@@ -112,6 +112,52 @@ class RemindersTest extends WaterfowlTestBase {
   }
 
   /**
+   * The last dose counts when the phone sends it a day later.
+   */
+  public function testDoseSentLate(): void {
+    $medicine = $this->save(MedicineRecorder::class, ['give' => ['who' => "flock:{$this->ducks->id()}", 'product' => 'Wormer', 'last' => $this->day(-1)]], 4)[0];
+    $this->assertSame([], \Drupal::service(Reminders::class)->doses());
+    $round = ['doses' => [$medicine->id() => '1']];
+    [$sent] = $this->save(RoundRecorder::class, $round, 1);
+    $this->assertSame($this->day(-1), Holds::day((int) $sent->get('timestamp')->value));
+    // The same goes for a round of today that is about yesterday.
+    [$earlier] = $this->save(RoundRecorder::class, $round + ['day' => ['date' => $this->day(-1)]]);
+    $this->assertSame($this->day(-1), Holds::day((int) $earlier->get('timestamp')->value));
+
+    $this->expectException(InvalidRoundException::class);
+    $this->save(RoundRecorder::class, $round);
+  }
+
+  /**
+   * An answer about sick birds that is sent again isn't refused.
+   */
+  public function testAnswerSentAgain(): void {
+    $flock = $this->ducks->id();
+    $this->save(BirdRecorder::class, ['count' => [$flock => '12']], 3);
+    $recorder = \Drupal::service(RoundRecorder::class);
+    foreach (['better', 'died'] as $status) {
+      [$report] = $this->save(RoundRecorder::class, ['flocks' => [$flock => ['problem' => ['kind' => 'sick', 'number' => '1']]]], 1);
+      $round = [
+        'id' => \Drupal::service('uuid')->generate(),
+        'open' => [$report->id() => ['status' => $status]],
+      ];
+      $this->assertNotEmpty($recorder->record($round));
+      $this->assertNull($recorder->question($round));
+      $this->assertSame([], $recorder->record($round));
+
+      // Another round about it is refused, and its ID stays free.
+      $other = ['id' => \Drupal::service('uuid')->generate()] + $round;
+      try {
+        $recorder->record($other);
+        $this->fail('It was saved.');
+      }
+      catch (InvalidRoundException) {
+        $this->assertFalse($recorder->wasSaved($other['id']));
+      }
+    }
+  }
+
+  /**
    * A medicine without a last dose goes on until that day is entered.
    */
   public function testDoseWithoutEnd(): void {

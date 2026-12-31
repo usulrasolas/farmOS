@@ -307,7 +307,7 @@ class Reminders {
   }
 
   /**
-   * List the medicines that go on today.
+   * List the medicines that go on today, or on the day of another time.
    *
    * The first dose was given when the medicine was entered, so it starts the
    * day after that.
@@ -316,8 +316,8 @@ class Reminders {
    *   Arrays keyed by the ID of the medicine's log, with the keys treatment,
    *   text and given (when it was last given today, or NULL).
    */
-  public function doses(): array {
-    $now = $this->time->getCurrentTime();
+  public function doses(?int $now = NULL): array {
+    $now ??= $this->time->getCurrentTime();
     $today = Holds::day($now);
     $given = [];
     $doses = [];

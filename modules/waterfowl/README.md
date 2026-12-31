@@ -105,6 +105,10 @@ The Save button then says which day it is for, and after saving the form is back
 today. A box that is left blank stays a gap for that day and is not a zero. A day more
 than a year ago is refused, because it is usually a slip in the year.
 
+What was typed on one day and not saved keeps that day. When the form is opened, saved or
+corrected on a later day, it picks the day of typing and says so, and that can be changed.
+The other forms have a date on each card, so they only say when it was typed.
+
 ### Questions before it saves
 
 Save asks before two kinds of eggs go in. It only asks, and never refuses.
