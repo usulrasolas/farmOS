@@ -71,7 +71,7 @@ class MoneyTest extends WaterfowlTestBase {
     $manager = $this->createUser([], NULL, FALSE, ['roles' => ['farm_manager']]);
     $helper = $this->createUser([], NULL, FALSE, ['roles' => ['farm_worker', 'waterfowl_money']]);
     $routes = array_filter(
-      array_keys(\Drupal::service('router.route_provider')->getAllRoutes()->getArrayCopy()),
+      array_keys(iterator_to_array(\Drupal::service('router.route_provider')->getAllRoutes())),
       // The pages about one bird or year have a parameter.
       fn (string $name) => preg_match('/^farm(_waterfowl|\.quick)\./', $name) && !in_array($name, ['farm_waterfowl.card', 'farm_waterfowl.money_csv'], TRUE),
     );
