@@ -73,7 +73,8 @@ class OverviewController extends ControllerBase {
   protected function bird(AssetInterface $bird): array {
     $about = $this->lookup->about($bird);
     $links = fn (array $assets) => ['#theme' => 'item_list', '#items' => array_map(fn (AssetInterface $asset) => $asset->toLink()->toRenderable(), $assets)];
-    $rows = [[$this->t('Status'), $about['status']]];
+    $rows = $about['name'] === '' ? [] : [[$this->t('Name'), $about['name']]];
+    $rows[] = [$this->t('Status'), $about['status']];
     foreach ([[$this->t('Breed'), $about['breed']], [$this->t('Age'), $about['age']], [$this->t('Place'), $about['place']]] as [$title, $value]) {
       if ((string) $value !== '') {
         $rows[] = [$title, $value];
@@ -95,7 +96,7 @@ class OverviewController extends ControllerBase {
       'history' => $history ? $this->table([$this->t('When'), $this->t('What was recorded')], $history) : [],
       'card' => [
         '#type' => 'link',
-        '#title' => $bird->access('update') ? $this->t('Trading card, add a photo') : $this->t('Trading card'),
+        '#title' => $bird->access('update') ? $this->t('Trading card, add a name or photo') : $this->t('Trading card'),
         '#url' => Url::fromRoute('farm_waterfowl.card', ['asset' => $bird->id()]),
         '#suffix' => '<br>',
       ],

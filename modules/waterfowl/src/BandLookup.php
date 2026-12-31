@@ -60,11 +60,19 @@ class BandLookup {
   }
 
   /**
+   * Get the name that somebody gave a bird, or an empty text.
+   */
+  public static function name(AssetInterface $bird): string {
+    return trim((string) $bird->get('nickname')->value);
+  }
+
+  /**
    * Say what is known about a bird.
    *
    * @return array
-   *   An array with the keys status, breed, age (or NULL), parents (a list of
-   *   assets), flock (or NULL), place, holds (lines) and history (logs).
+   *   An array with the keys name, status, breed, age (or NULL), parents (a
+   *   list of assets), flock (or NULL), place, holds (lines) and history
+   *   (logs).
    */
   public function about(AssetInterface $bird): array {
     $now = $this->time->getCurrentTime();
@@ -86,6 +94,7 @@ class BandLookup {
     }
     $sex = ['F' => $this->t('female'), 'M' => $this->t('male')][$bird->get('sex')->value] ?? '';
     return [
+      'name' => self::name($bird),
       'status' => $status,
       'breed' => implode(', ', array_filter([(string) $bird->get('animal_type')->entity?->label(), (string) $sex], fn (string $part) => $part !== '')),
       'age' => $this->age((int) $bird->get('birthdate')->value, $now),
