@@ -88,6 +88,41 @@ The Save button then says which day it is for, and after saving the form is back
 today. A box that is left blank stays a gap for that day and is not a zero. A day more
 than a year ago is refused, because it is usually a slip in the year.
 
+### Questions before it saves
+
+Save asks before two kinds of eggs go in. It only asks, and never refuses.
+
+- **More than the birds can lay.** A bird lays about one egg a day at most. With B
+  birds on record in the flock, and g days since its last egg entry, it asks when the
+  eggs of that day add up to more than B × g. For 44 ducks that are entered daily the
+  limit is 44. Without birds on record it doesn't ask.
+- **Eggs that are in already.** If somebody else entered eggs of that flock for that
+  day, it asks whether they are the same eggs or more. It also asks if you enter the
+  same numbers twice yourself. **Same eggs, leave mine out** saves the rest of the
+  round without them.
+
+The server asks, so a round that was kept on the phone is asked about when it gets
+there. Until then it stays on the phone.
+
+### Blind head counts
+
+The running average and the number on record show once a number is typed under
+**Birds, about**. What somebody else counted today shows only as "a head count". With σ
+the error of one count, the average of n counts is off by σ × √((1 + (n − 1)ρ) ÷ n),
+where ρ says how much the counts depend on each other. Independent counts have ρ = 0,
+and seeing the earlier result raises it.
+
+### Parts of the round
+
+**Eggs**, **Feed**, **Count** and **All** on top leave only those boxes. The phone
+remembers the last one. A box with something in it stays visible, since it is saved too.
+Enter goes to the next box. Only the Save button saves.
+
+### If the server has a problem
+
+An entry that the server can't handle is set aside on the phone, and the ones after it
+go through. It is tried again every 30 seconds while the page is open.
+
 ### What was saved already
 
 Each flock says what was saved today, or on the day that is picked. Tap an entry to

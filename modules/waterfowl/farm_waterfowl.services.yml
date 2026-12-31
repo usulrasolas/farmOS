@@ -2,6 +2,7 @@ services:
   _defaults:
     autowire: true
   Drupal\farm_waterfowl\RoundRecorder: ~
+  Drupal\farm_waterfowl\EggCheck: ~
   Drupal\farm_waterfowl\RoundEditor: ~
   Drupal\farm_waterfowl\RoundSummary: ~
   Drupal\farm_waterfowl\FlockList: ~

@@ -60,4 +60,25 @@ final class EggMath {
       : NULL;
   }
 
+  /**
+   * Get about how many eggs a flock can have laid since its last entry.
+   *
+   * A bird lays one egg a day at most, give or take a few hours. So with B
+   * birds, and g days since the last entry, that is B × g.
+   *
+   * @param int $birds
+   *   How many birds are on record.
+   * @param string|null $last
+   *   The day of the last entry, or NULL if there is none. Then one day counts.
+   * @param string $day
+   *   The day of this entry.
+   *
+   * @return int|null
+   *   The number, or NULL if there are no birds on record to go by.
+   */
+  public static function limit(int $birds, ?string $last, string $day): ?int {
+    $days = $last === NULL ? 1 : (int) (new \DateTimeImmutable($last))->diff(new \DateTimeImmutable($day))->days;
+    return $birds > 0 ? $birds * max(1, $days) : NULL;
+  }
+
 }

@@ -120,7 +120,7 @@ class DailyRound extends QuickFormBase {
       $form['feed'] = [
         '#type' => 'fieldset',
         '#title' => $this->t('Feed'),
-        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed']],
+        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed'], 'data-part' => 'feed'],
       ];
       foreach ($groups as $key => $group) {
         $form['feed'][$key] = [
@@ -143,7 +143,7 @@ class DailyRound extends QuickFormBase {
       $form['feed'] = [
         '#type' => 'fieldset',
         '#title' => $this->t('Feed'),
-        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed']],
+        '#attributes' => ['class' => ['daily-round__flock', 'daily-round__feed'], 'data-part' => 'feed'],
         'empty' => $this->noFeedGroups(),
       ];
     }
@@ -333,7 +333,7 @@ class DailyRound extends QuickFormBase {
     $card = [
       '#type' => 'fieldset',
       '#title' => $this->t('What is left'),
-      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__stock']],
+      '#attributes' => ['class' => ['daily-round__flock', 'daily-round__stock'], 'data-part' => 'stock'],
       '#weight' => 30,
       'lines' => $lines,
       'start' => isset($today[RoundSummary::STOCK . '-eggs']) ? [] : $this->hint($this->t('Count the eggs you have once. From then on this keeps track of what is gathered, sold, set and used.')),
@@ -379,7 +379,7 @@ class DailyRound extends QuickFormBase {
     $card = [
       '#type' => 'fieldset',
       '#title' => $this->name($flock->label()),
-      '#attributes' => ['class' => ['daily-round__flock']],
+      '#attributes' => ['class' => ['daily-round__flock'], 'data-part' => 'eggs count'],
       'place' => [
         '#plain_text' => implode(', ', $places),
         '#prefix' => '<div class="daily-round__place">',
@@ -394,18 +394,23 @@ class DailyRound extends QuickFormBase {
       $card['members'][$member->id()] = [
         '#type' => 'fieldset',
         '#title' => $this->name($member->label()),
-        '#attributes' => ['class' => ['daily-round__member']],
+        '#attributes' => ['class' => ['daily-round__member'], 'data-part' => 'eggs'],
         'today' => $this->todayLine(RoundSummary::flockKey($member->id()), $today),
         'eggs' => $this->eggFields($member),
       ];
     }
     if ($members) {
-      $card['eggs']['#prefix'] = '<p class="daily-round__hint">' . $this->t('Eggs you can’t match to a nest below') . '</p>';
+      $card['eggs']['#prefix'] = '<p class="daily-round__hint" data-part="eggs">' . $this->t('Eggs you can’t match to a nest below') . '</p>';
     }
 
     $card['count'] = $this->numberField($this->t('Birds, about'), ['flocks', $id, 'count']);
+    $card['count']['#wrapper_attributes']['data-part'] = 'count';
+    // The phone shows it once a number is typed. Counts that were made without
+    // knowing the average are worth more in it.
     $card['average'] = $this->todayLine(RoundSummary::averageKey($id), $today);
     $card['average']['#attributes']['class'][] = 'daily-round__average';
+    $card['average']['#attributes']['class'][] = 'daily-round__blind';
+    $card['average']['#attributes']['data-part'] = 'count';
     $problem = ['flocks', $id, 'problem'];
     $died = ['visible' => [":input[name=\"flocks[$id][problem][kind]\"]" => ['value' => 'died']]];
     $card['problem'] = [
@@ -494,7 +499,7 @@ class DailyRound extends QuickFormBase {
       'hatching' => $this->t('Hatching'),
       'cracked' => $this->t('Cracked'),
     ];
-    $fields = ['#type' => 'container', '#attributes' => ['class' => ['daily-round__eggs']]];
+    $fields = ['#type' => 'container', '#attributes' => ['class' => ['daily-round__eggs'], 'data-part' => 'eggs']];
     foreach ($titles as $grade => $title) {
       $fields[$grade] = $this->numberField($title, ['flocks', $flock->id(), $grade]);
     }

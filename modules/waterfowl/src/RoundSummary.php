@@ -165,12 +165,13 @@ class RoundSummary {
         $key = $flocks && $flocks[0]->bundle() === 'group' ? self::flockKey($flocks[0]->id()) : NULL;
       }
       if ($key !== NULL) {
-        $values = [
-          '@what' => $this->what($log),
-          '@time' => date('g:i A', (int) $log->get('timestamp')->value),
-        ];
         // Several people can do rounds, so say who did the ones of others.
         $other = $log->getOwnerId() && $log->getOwnerId() != $this->currentUser->id();
+        $values = [
+          // Knowing what somebody else counted pulls the next count toward it.
+          '@what' => $today && $other && $this->isCount($log) ? $this->t('a head count') : $this->what($log),
+          '@time' => date('g:i A', (int) $log->get('timestamp')->value),
+        ];
         $values['@name'] = $other ? $log->getOwner()->getDisplayName() : '';
         // What was entered later for an earlier day has no time.
         $text = match (TRUE) {
@@ -244,6 +245,18 @@ class RoundSummary {
     $ids = array_map(fn ($flock) => (int) $flock->id(), $flocks);
     sort($ids);
     return implode(',', $ids);
+  }
+
+  /**
+   * Check whether a log is a head count.
+   */
+  protected function isCount(LogInterface $log): bool {
+    foreach ($log->get('quantity')->referencedEntities() as $quantity) {
+      if ($quantity->get('label')->value === RoundRecorder::COUNT) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**
