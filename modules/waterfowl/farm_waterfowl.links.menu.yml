@@ -9,6 +9,16 @@ farm_waterfowl.pairs:
   description: 'Eggs, fertility and hatch of each pair in a year.'
   parent: farm_waterfowl.reports
   route_name: farm_waterfowl.pairs
+farm_waterfowl.plan:
+  title: 'Plan a hatch'
+  description: 'How many eggs to set, and when.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.plan
+farm_waterfowl.for_sale:
+  title: 'What I can sell today'
+  description: 'A list of eggs and young for buyers, to copy or to share.'
+  parent: farm_waterfowl.reports
+  route_name: farm_waterfowl.for_sale
 farm_waterfowl.money:
   title: 'Money by month'
   description: 'Income and spending of a year, with a file for a spreadsheet.'

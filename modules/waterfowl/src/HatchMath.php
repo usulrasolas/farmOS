@@ -83,6 +83,33 @@ final class HatchMath {
   }
 
   /**
+   * Say how many eggs to set for some young.
+   *
+   * It is the smallest n whose cautious number from forecast() is enough. So
+   * the same eggs, once they are set, can be promised in that number.
+   *
+   * @param int $young
+   *   How many young are wanted, at least 1.
+   * @param int $hatched
+   *   How many hatched before.
+   * @param int $of
+   *   Out of how many eggs.
+   *
+   * @return int|null
+   *   The eggs, or NULL if there is too little to go by, or if even a hundred
+   *   eggs for each one wouldn't do.
+   */
+  public static function needed(int $young, int $hatched, int $of): ?int {
+    for ($eggs = $young; $eggs <= 100 * $young; $eggs++) {
+      $forecast = self::forecast($eggs, $hatched, $of);
+      if (!$forecast || $forecast['cautious'] >= $young) {
+        return $forecast ? $eggs : NULL;
+      }
+    }
+    return NULL;
+  }
+
+  /**
    * Show a fraction as a percentage.
    */
   public static function percent(?float $fraction): string {

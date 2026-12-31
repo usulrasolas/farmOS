@@ -7,12 +7,16 @@ namespace Drupal\farm_waterfowl\Plugin\Block;
 use Drupal\Core\Block\Attribute\Block;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Form\FormBuilderInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Render\Element;
 use Drupal\Core\Routing\RouteProviderInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\farm_waterfowl\Controller\OverviewController;
+use Drupal\farm_waterfowl\Form\NightForm;
+use Drupal\farm_waterfowl\Night;
 use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -36,6 +40,9 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
     $plugin_definition,
     protected RouteProviderInterface $routeProvider,
     protected Reminders $reminders,
+    protected Night $night,
+    protected FormBuilderInterface $formBuilder,
+    protected AccountInterface $currentUser,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -44,7 +51,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(Reminders::class));
+    return new static($configuration, $plugin_id, $plugin_definition, $container->get('router.route_provider'), $container->get(Reminders::class), $container->get(Night::class), $container->get('form_builder'), $container->get('current_user'));
   }
 
   /**
@@ -80,6 +87,28 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
   }
 
   /**
+   * Build the button for the evening, or say who shut the birds in.
+   */
+  protected function night(): array {
+    $night = $this->night->read();
+    if (!$night || !$night['soon'] || !$this->currentUser->hasPermission('create observation log')) {
+      return [];
+    }
+    if (!$night['log']) {
+      return $this->formBuilder->getForm(NightForm::class);
+    }
+    return [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#attributes' => ['class' => ['waterfowl-links__night']],
+      '#value' => $this->t('Shut in at @time by @name.', [
+        '@time' => date('g:i A', (int) $night['log']->get('timestamp')->value),
+        '@name' => (string) $night['log']->getOwner()?->getDisplayName(),
+      ]),
+    ];
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function build() {
@@ -96,6 +125,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       'farm.quick.incubation' => $this->t('Incubation'),
       'farm.quick.birds' => $this->t('Birds'),
       'farm.quick.medicine' => $this->t('Medicine'),
+      'farm_waterfowl.for_sale' => $this->t('For sale'),
     ], $cache);
     $rarely = $this->links([
       'farm.quick.move' => $this->t('Move'),
@@ -103,6 +133,7 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
       'farm.quick.flocks' => $this->t('Flocks'),
       'farm_waterfowl.reports' => $this->t('Flock reports'),
       'farm_waterfowl.hatches' => $this->t('Hatch results'),
+      'farm_waterfowl.plan' => $this->t('Plan a hatch'),
     ], $cache);
     $build = [
       '#type' => 'container',
@@ -111,6 +142,9 @@ class WaterfowlLinksBlock extends BlockBase implements ContainerFactoryPluginInt
     ];
     $build += $first;
     $build += $this->reminderLists($this->reminders->build(FALSE), 'waterfowl-links__reminders');
+    if ($night = $this->night()) {
+      $build['night'] = $night;
+    }
     $build += $often;
     if ($rarely) {
       $build['more'] = [

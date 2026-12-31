@@ -86,6 +86,14 @@ farm_waterfowl.settings:
       sequence:
         type: string
         label: 'Color'
+    latitude:
+      type: float
+      label: 'Latitude of the farm, for sunset'
+      nullable: true
+    longitude:
+      type: float
+      label: 'Longitude of the farm, for sunset'
+      nullable: true
     band_weeks:
       type: integer
       label: 'Weeks from the hatch to the banding reminder'

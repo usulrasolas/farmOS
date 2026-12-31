@@ -87,6 +87,11 @@ class RoundRecorder extends RecorderBase {
   public const string DIED = 'Died';
 
   /**
+   * Quantity label of birds that died, on a report that is still open.
+   */
+  public const string DEATHS = 'Birds died';
+
+  /**
    * Kinds of problem.
    */
   public const array PROBLEMS = ['died', 'sick', 'other'];
@@ -526,7 +531,7 @@ class RoundRecorder extends RecorderBase {
     // A problem is left pending, so that it stays on the list of open tasks.
     if ($problem && ($problem['open'] ?? TRUE)) {
       $title = ['died' => self::DIED, 'sick' => Reminders::SICK, 'other' => 'Other problem'][$problem['kind']];
-      $label = ['died' => 'Birds died', 'sick' => 'Birds sick or hurt', 'other' => 'Birds affected'][$problem['kind']];
+      $label = ['died' => self::DEATHS, 'sick' => 'Birds sick or hurt', 'other' => 'Birds affected'][$problem['kind']];
       $has_band = $problem['band'] !== '';
       $logs[] = $this->saveLog(
         'observation',

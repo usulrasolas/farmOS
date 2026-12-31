@@ -75,7 +75,7 @@ class DashboardTest extends WaterfowlTestBase {
     $this->assertContains('waterfowl-links__link--wide', $block['daily-round']['#attributes']['class']);
     $this->assertContains('sales', $keys);
     $this->assertSame('details', $block['more']['#type']);
-    $this->assertSame(['move', 'band-check', 'flocks', 'reports', 'hatches'], Element::children($block['more']['links']));
+    $this->assertSame(['move', 'band-check', 'flocks', 'reports', 'hatches', 'plan'], Element::children($block['more']['links']));
     $this->assertNotContains('move', $keys);
   }
 

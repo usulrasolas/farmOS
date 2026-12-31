@@ -658,6 +658,55 @@ cause that nobody entered counts as not known.
   Purchases. The file has one line for each of them, for a spreadsheet. Only those who
   may see sales and spending can open it.
 
+### What I can sell today
+
+`/farm/waterfowl/for-sale` writes a list for Facebook or a message, with prices from the
+price list, to copy or to share. Only those who may see sales and spending can open it.
+
+- Eggs: what is left (see *What is left*), less what is promised and less all eggs
+  gathered during a hold on that flock in the last days that eggs are kept. Eggs without
+  a flock count as held too. A held egg that was thrown away and entered as used is
+  taken off twice, so the list can be too short but not too long.
+- Young without bands, by breed and age, less what is promised and what is on hold. What
+  was promised before the hatch comes off the young of that batch.
+- Adult birds aren't in it, because which ones to sell is up to you.
+
+What was left out is below the text, only for you.
+
+### Unusual deaths
+
+The dashboard and the daily round warn when more birds died in 7 days than chance
+explains. A disease often starts that way, and a predator doesn't, so those deaths don't
+count. Reports that are still open do.
+
+With D deaths in the 90 days before, λ = 7D ÷ 90 are usual in 7 days (or 7D ÷ the days
+since the first entry, if there are fewer). If birds die independently, X deaths in 7 days
+follow the Poisson distribution, so
+
+P(X ≥ k) = 1 − Σ (i = 0 to k − 1) e^−λ λ^i ÷ i!
+
+The warning comes at the smallest k with P(X ≥ k) < 0.01, and never for one death. With
+λ = 0.5 that is k = 4: P(X ≥ 3) = 0.014 and P(X ≥ 4) = 0.002. The number to call is that
+of the USDA for sick birds.
+
+### Planning a hatch
+
+`/farm/waterfowl/plan` answers "12 Runners by April 15". The day to set the eggs is that
+day less the days of the breed. The number of eggs is the smallest n whose cautious
+forecast is at least what you want (see *Promising young before they hatch*):
+
+np − 2√(np(1 − p)(1 + n/N)) ≥ 12, where p = (D + 1) ÷ (N + 2) for D hatched of N eggs
+
+It is the same rule that says how many of those young can be promised once the eggs are
+set. With 73 of 100 hatched, that is 24 eggs.
+
+### Shut in for the night
+
+With the latitude and the longitude of the farm in the settings, the dashboard has a
+button from 2 hours before sunset until sunrise. One tap saves an observation log, and
+the button then says who did it and when. If nobody did after sunset, the dashboard asks.
+A night goes from noon to noon. If it was tapped by mistake, delete the log.
+
 ### Pen codes
 
 `/farm/waterfowl/pen-codes` prints a QR code for each flock. Scanning it opens the

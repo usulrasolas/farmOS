@@ -88,6 +88,22 @@ farm_waterfowl.hatches:
   requirements:
     _permission: 'access asset collection,access log collection'
 
+farm_waterfowl.plan:
+  path: '/farm/waterfowl/plan'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\AheadController::plan'
+    _title: 'Plan a hatch'
+  requirements:
+    _permission: 'access asset collection,access log collection'
+
+farm_waterfowl.for_sale:
+  path: '/farm/waterfowl/for-sale'
+  defaults:
+    _controller: '\Drupal\farm_waterfowl\Controller\AheadController::forSale'
+    _title: 'What I can sell today'
+  requirements:
+    _permission: 'access asset collection,access log collection,see waterfowl money'
+
 farm_waterfowl.reports:
   path: '/farm/waterfowl/reports'
   defaults:

@@ -341,3 +341,11 @@ html body .toolbar .toolbar-bar .toolbar-menu-administration .toolbar-icon-farm-
 .waterfowl-links__link--hatches::before {
   -webkit-mask: url("../icons/eggs-group.svg?v=3545c92e") center / contain no-repeat; mask: url("../icons/eggs-group.svg?v=3545c92e") center / contain no-repeat;
 }
+
+.waterfowl-links__link--for-sale::before {
+  -webkit-mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat; mask: url("../icons/basket.svg?v=90348241") center / contain no-repeat;
+}
+
+.waterfowl-links__link--plan::before {
+  -webkit-mask: url("../icons/waiting.svg?v=37838651") center / contain no-repeat; mask: url("../icons/waiting.svg?v=37838651") center / contain no-repeat;
+}
