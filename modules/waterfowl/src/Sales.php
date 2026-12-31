@@ -125,11 +125,14 @@ class Sales {
    *   it once, as it was written last.
    */
   public function buyers(): array {
+    // By log too, because MariaDB puts names with other capitals in one group,
+    // and then gives any one of them.
     $rows = $this->entityTypeManager->getStorage('log')->getAggregateQuery()
       ->accessCheck(TRUE)
       ->condition('type', self::TYPE)
       ->exists('buyer')
       ->groupBy('buyer')
+      ->groupBy('id')
       ->aggregate('timestamp', 'MAX', NULL, $last)
       ->sortAggregate('timestamp', 'MAX', 'DESC')
       ->execute();
