@@ -7,6 +7,7 @@ namespace Drupal\duckduckos\Hook;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\Core\Security\Attribute\TrustedCallback;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\Url;
 use Drupal\duckduckos\Controller\HomeScreenController;
@@ -126,7 +127,7 @@ class DuckDuckOsHooks {
   /**
    * Credit farmOS in the footer in the wording its trademark rules allow.
    */
-  #[\Drupal\Core\Security\Attribute\TrustedCallback]
+  #[TrustedCallback]
   public static function preRenderPoweredBy(array $build): array {
     $build['content'] = [
       '#markup' => '<span>' . t('DuckDuckOS, derived from <a href=":url">farmOS</a>', [':url' => 'https://farmOS.org']) . '</span>',

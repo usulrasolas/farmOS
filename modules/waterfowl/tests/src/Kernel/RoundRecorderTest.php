@@ -163,6 +163,8 @@ class RoundRecorderTest extends WaterfowlTestBase {
 
     // A sick bird stays on record.
     $this->record([$ducks->id() => ['problem' => ['kind' => 'sick', 'band' => 'red 3']]]);
+    // Asked again on purpose, as the records changed in between.
+    // @phpstan-ignore method.alreadyNarrowedType
     $this->assertSame([3, 3], $left());
 
     // Without the right to change birds, a death is still reported.

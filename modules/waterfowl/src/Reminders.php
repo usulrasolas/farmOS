@@ -51,6 +51,7 @@ class Reminders {
     protected FlockReports $reports,
     protected Holds $holds,
     protected Stock $stock,
+    protected BackupCheck $backupCheck,
     protected EntityTypeManagerInterface $entityTypeManager,
     protected AccountInterface $currentUser,
     protected TimeInterface $time,
@@ -65,7 +66,9 @@ class Reminders {
    */
   public function build(bool $on_round = TRUE): array {
     $now = $this->time->getCurrentTime();
+    $backup = $on_round ? NULL : $this->backupCheck->warning();
     return [
+      ...($backup ? [['#markup' => $backup]] : []),
       ...$this->hatchReminders->build(),
       ...$this->promises(),
       ...($on_round ? [] : $this->care()),

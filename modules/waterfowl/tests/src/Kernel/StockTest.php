@@ -87,6 +87,8 @@ class StockTest extends WaterfowlTestBase {
 
     // Somebody who may not see sales gets the same number.
     $this->setUpCurrentUser([], ['view any log', 'view any asset', 'view any quantity']);
+    // Asked again on purpose, as the records changed in between.
+    // @phpstan-ignore method.alreadyNarrowedType
     $this->assertSame(['table' => 72, 'hatching' => 5], $stock->eggs());
   }
 
@@ -160,6 +162,8 @@ class StockTest extends WaterfowlTestBase {
     $gone = fn ($log) => array_map(strval(...), \Drupal::service(Sales::class)->promised()[$log->id()]['gone']);
     $this->assertSame([], $gone($first));
     [$second] = $this->save(SaleRecorder::class, ['sale' => ['young' => ['who' => "batch:{$batch->id()}", 'number' => '10']], 'buyer' => ['promise' => $this->day(5)]]);
+    // Asked again on purpose, as the records changed in between.
+    // @phpstan-ignore method.alreadyNarrowedType
     $this->assertSame([], $gone($first));
     $this->assertSame(['14 are promised for all buyers together, and only 12 can be counted on'], $gone($second));
 

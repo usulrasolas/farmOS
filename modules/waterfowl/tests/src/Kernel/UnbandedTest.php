@@ -351,7 +351,7 @@ class UnbandedTest extends WaterfowlTestBase {
     $this->assertSame(["count-$id" => 'Average: about 40, from 3 counts (39 to 41). On record: 42.'], $summary->averages());
     // Counts from late yesterday aren't in it just after midnight.
     if (date('Y-m-d', $now) === date('Y-m-d', $now - 4 * 3600)) {
-      $this->assertMatchesRegularExpression('/about 51 birds at \d+:\d\d [AP]M by Sam · about 39 birds at \d+:\d\d [AP]M$/', $summary->today()["flock-$id"]);
+      $this->assertMatchesRegularExpression('/a head count at \d+:\d\d [AP]M by Sam · about 39 birds at \d+:\d\d [AP]M$/', $summary->today()["flock-$id"]);
     }
 
     // The counts don't change the records.

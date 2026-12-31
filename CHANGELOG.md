@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [Waterfowl: safer daily round, shorter dashboard, tests on GitHub #29](https://github.com/usulrasolas/farmOS/pull/29)
+
 ### Changed
 
 - [Skip needless runs of the tests on GitHub in this fork #32](https://github.com/usulrasolas/farmOS/pull/32)

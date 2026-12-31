@@ -118,6 +118,32 @@ class Sales {
   }
 
   /**
+   * List the buyers of earlier sales, with the last one on top.
+   *
+   * @return string[]
+   *   The names, at most 100. A name that was written with other capitals is in
+   *   it once, as it was written last.
+   */
+  public function buyers(): array {
+    // By log too, because MariaDB puts names with other capitals in one group,
+    // and then gives any one of them.
+    $rows = $this->entityTypeManager->getStorage('log')->getAggregateQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', self::TYPE)
+      ->exists('buyer')
+      ->groupBy('buyer')
+      ->groupBy('id')
+      ->aggregate('timestamp', 'MAX', NULL, $last)
+      ->sortAggregate('timestamp', 'MAX', 'DESC')
+      ->execute();
+    $names = [];
+    foreach (array_filter(array_map(trim(...), array_column($rows, 'buyer_value'))) as $name) {
+      $names[mb_strtolower($name)] ??= $name;
+    }
+    return array_slice(array_values($names), 0, 100);
+  }
+
+  /**
    * Load what was promised and not handed over yet, with the first due on top.
    *
    * @return array

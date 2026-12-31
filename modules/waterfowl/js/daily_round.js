@@ -87,7 +87,7 @@
     let retryTimer = null;
     // What the status area says besides the rounds that are kept.
     let notice = null;
-    // Why the last send didn't get through: offline, login or server.
+    // Why the last send didn't get through: offline or login.
     let trouble = 'offline';
     // The day of the lines that say what was saved today.
     let shownDay = new Date().toDateString();
@@ -97,6 +97,11 @@
     let linesDay = '';
     // The lines of today, while those of another day are shown.
     let todayNodes = null;
+    // The rounds that the server had a problem with since the last try.
+    const aside = new Set();
+    // The part of the round that the buttons on top show.
+    const partKey = `${store}.part`;
+    let part = 'all';
 
     const queue = () => read(queueKey, []);
     const storeQueue = (items) => localStorage.setItem(queueKey, JSON.stringify(items));
@@ -161,6 +166,7 @@
         details.open = inputs.some((input) => details.contains(input) && (fields[input.name] !== undefined || (isFeedPicker(input) && input.value !== '')));
       });
       updateButton();
+      showPart();
     }
 
     /**
@@ -196,6 +202,84 @@
       form.classList.toggle('daily-round--earlier', !!day);
     }
 
+    /**
+     * Whether something is typed or picked in a part of the form.
+     */
+    const isUsed = (element) => inputs.some((input) => element.contains(input) && !isUnused(input)
+      && (isTick(input) ? input.checked && input.value !== '' : input.value.trim() !== ''));
+
+    /**
+     * Show only the part that was picked with the buttons on top.
+     *
+     * What has an entry in it stays, because it would be saved unseen.
+     */
+    function showPart() {
+      form.querySelectorAll('[data-part]').forEach((element) => {
+        element.hidden = part !== 'all' && !element.dataset.part.split(' ').includes(part) && !isUsed(element);
+      });
+      form.querySelectorAll('.daily-round__parts button').forEach((element) => {
+        element.setAttribute('aria-pressed', element.value === part);
+      });
+    }
+
+    /**
+     * Add the buttons that show only eggs, feed or head counts.
+     */
+    function addParts() {
+      const parts = { eggs: Drupal.t('Eggs'), feed: Drupal.t('Feed'), count: Drupal.t('Count'), all: Drupal.t('All') };
+      const row = document.createElement('div');
+      row.className = 'daily-round__parts';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', Drupal.t('What to enter'));
+      Object.entries(parts).forEach(([key, name]) => {
+        if (key !== 'all' && !form.querySelector(`[data-part~="${key}"]`)) {
+          return;
+        }
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.className = 'button';
+        element.value = key;
+        element.textContent = name;
+        element.addEventListener('click', () => {
+          part = key;
+          try {
+            localStorage.setItem(partKey, JSON.stringify(part));
+          }
+          catch (e) {
+            // It is then picked again next time.
+          }
+          showPart();
+        });
+        row.append(element);
+      });
+      dayBox.closest('.daily-round__day').before(row);
+      // A code at a pen asks for everything about its flock.
+      const last = new URLSearchParams(window.location.search).has('flock') ? 'all' : read(partKey, 'all');
+      part = row.querySelector(`[value="${last}"]`) ? last : 'all';
+      showPart();
+    }
+
+    /**
+     * Show the average of a flock once its own number is typed.
+     */
+    function showAverages() {
+      form.querySelectorAll('.daily-round__blind').forEach((element) => {
+        const count = form.elements[`flocks[${element.dataset.today.replace('count-', '')}][count]`];
+        if (count?.value.trim()) {
+          element.classList.add('daily-round__blind--shown');
+        }
+      });
+    }
+
+    /**
+     * Go to the next box that can be seen, or to the button after the last.
+     */
+    function goToNext(box) {
+      const boxes = Array.from(form.elements).filter((element) => element === box
+        || (element.matches('input:not([type=hidden], [type=submit]), select, textarea') && element.offsetParent && !element.closest('details:not([open])') && !element.disabled));
+      (boxes[boxes.indexOf(box) + 1] ?? button).focus();
+    }
+
     function saveDraft() {
       const fields = getFields();
       try {
@@ -228,7 +312,8 @@
     function render() {
       status.replaceChildren();
       const items = queue();
-      const waiting = items.filter((item) => !item.error).length;
+      const failed = items.filter((item) => !item.error && aside.has(item.round.id)).length;
+      const waiting = items.filter((item) => !item.error).length - failed;
       if (notice) {
         const element = line(notice.text, notice.state);
         (notice.logs ?? []).forEach((log) => {
@@ -249,15 +334,18 @@
           link.textContent = Drupal.t('Log in to send it');
           element.append(link);
         }
-        else if (trouble === 'server') {
-          element.append(Drupal.t('The server had a problem. It will try again shortly.'));
-        }
         else {
           element.append(Drupal.t('It will send when the connection is back. Leave this page open, or open it again later.'));
         }
       }
+      if (failed) {
+        line(Drupal.formatPlural(failed, 'The server had a problem with 1 save. It is kept on this phone and will be tried again shortly.', 'The server had a problem with @count saves. They are kept on this phone and will be tried again shortly.'), 'waiting');
+      }
       items.filter((item) => item.error).forEach((item) => {
-        const element = line(`${Drupal.t('Not saved.')} ${item.error} `, 'error');
+        const element = line(`${item.question ? Drupal.t('Not saved yet.') : Drupal.t('Not saved.')} ${item.error} `, 'error');
+        if (item.question) {
+          addAnswers(element, item);
+        }
         const change = document.createElement('button');
         change.type = 'button';
         change.className = 'button button--small';
@@ -282,6 +370,35 @@
     }
 
     /**
+     * Add the answers to what the server asked about a round.
+     */
+    function addAnswers(element, item) {
+      const add = (text, answer) => {
+        const choice = document.createElement('button');
+        choice.type = 'button';
+        choice.className = 'button button--small';
+        choice.textContent = text;
+        choice.addEventListener('click', () => {
+          const { error, question, ...rest } = item;
+          const changed = answer(rest);
+          storeQueue(queue().flatMap((other) => (other.round.id !== item.round.id ? [other] : changed ? [changed] : [])));
+          notice = changed ? null : { text: Drupal.t('Nothing more was saved.'), state: 'info' };
+          flush();
+        });
+        element.append(choice, ' ');
+      };
+      const { key, yes, no, drop } = item.question;
+      add(yes, (rest) => ({ ...rest, round: { ...rest.round, sure: { ...rest.round.sure, [key]: '1' } } }));
+      if (no) {
+        add(no, (rest) => {
+          const fields = Object.fromEntries(Object.entries(rest.fields).filter(([name]) => !drop.includes(name)));
+          const { uid, id, timestamp, sure } = rest.round;
+          return hasEntry(fields) ? { fields, round: { uid, id, timestamp, sure, ...nest(fields) } } : null;
+        });
+      }
+    }
+
+    /**
      * Load the page again, because what was saved changes what is on it.
      *
      * This waits while there is something in the form.
@@ -300,7 +417,11 @@
     }
 
     /**
-     * Send one round. Throws if it isn't known whether the server saved it.
+     * Send one round.
+     *
+     * If the server can't be reached this throws, as the others can't get there
+     * either. If the server answers with a fault, that can be due to this round
+     * alone. Then the round is set aside until the next try.
      */
     async function send(item) {
       const tokenResponse = await fetchWithTimeout(settings.tokenUrl, {});
@@ -316,17 +437,14 @@
         trouble = 'login';
         throw new Error('Logged out');
       }
-      if (response.status >= 500) {
-        trouble = 'server';
-        throw new Error('Server error');
-      }
-      const answer = await response.json();
-      if (response.status === 400 || response.status === 422) {
-        storeQueue(queue().map((other) => (other.round.id === item.round.id ? { ...other, error: answer.message } : other)));
+      const answer = await response.json().catch(() => ({}));
+      if ((response.status === 400 || response.status === 422) && answer.message) {
+        storeQueue(queue().map((other) => (other.round.id === item.round.id ? { ...other, error: answer.message, question: answer.question } : other)));
         return;
       }
       if (!response.ok || answer.saved !== item.round.id) {
-        throw new Error('Not confirmed');
+        aside.add(item.round.id);
+        return;
       }
       storeQueue(queue().filter((other) => other.round.id !== item.round.id));
       notice = {
@@ -540,7 +658,7 @@
     }
 
     /**
-     * Send the rounds one at a time, oldest first, until one doesn't get through.
+     * Send the rounds one at a time, oldest first.
      */
     async function flush() {
       if (sending) {
@@ -549,12 +667,16 @@
       clearTimeout(retryTimer);
       sending = true;
       trouble = 'offline';
+      aside.clear();
       render();
       try {
         let item;
-        while ((item = queue().find((other) => !other.error))) {
+        while ((item = queue().find((other) => !other.error && !aside.has(other.round.id)))) {
           await send(item);
           render();
+        }
+        if (aside.size) {
+          retryTimer = setTimeout(flush, RETRY_MS);
         }
       }
       catch (e) {
@@ -606,7 +728,15 @@
         render();
       }
       changeDay();
+      showAverages();
       saveDraft();
+    });
+    form.addEventListener('keydown', (event) => {
+      // Enter would press Save, with only the boxes above it filled in.
+      if (event.key === 'Enter' && !event.defaultPrevented && !event.isComposing && event.target.matches('input:not([type=submit], [type=button])')) {
+        event.preventDefault();
+        goToNext(event.target);
+      }
     });
     form.addEventListener('click', (event) => {
       const link = event.target.closest('[data-entry]');
@@ -636,14 +766,19 @@
     catch (e) {
       // There is nothing to show.
     }
+    inputs.filter((input) => input.tagName === 'INPUT').forEach((input) => {
+      input.enterKeyHint = 'next';
+    });
     if (dayBox) {
       addYesterday();
+      addParts();
     }
     const reloaded = notice !== null;
     const draft = read(draftKey, null);
     if (draft) {
       setFields(draft);
       changeDay();
+      showAverages();
       notice = { text: Drupal.t('What you typed earlier is still here. It is not saved yet.'), state: 'info' };
     }
     showFlock(form);
