@@ -124,8 +124,9 @@ class RoundRecorderTest extends WaterfowlTestBase {
     $add('1 to 5', 'Red', (int) $ducks->id());
     $add('1 to 3', 'Blue', (int) $calls->id());
     $register = \Drupal::service(BirdRegister::class);
-    $now = \Drupal::time()->getCurrentTime();
-    $left = fn () => [$register->total($ducks, $now, $now)['banded'], $register->total($calls, $now, $now)['banded']];
+    // Read the clock each time, because a save can fall in the next second.
+    $now = fn () => \Drupal::time()->getCurrentTime();
+    $left = fn () => [$register->total($ducks, $now(), $now())['banded'], $register->total($calls, $now(), $now())['banded']];
     $died = function (string $band, string $number = '', array $more = []) use ($ducks) {
       $problem = ['kind' => 'died', 'band' => $band, 'number' => $number, 'note' => 'By the pond'];
       return $this->record([$ducks->id() => ['problem' => $problem]] + $more, ['id' => \Drupal::service('uuid')->generate()]);
@@ -137,7 +138,7 @@ class RoundRecorderTest extends WaterfowlTestBase {
     $this->assertSame(['done Died: Runner Red 1'], $names($logs));
     $this->assertSame('By the pond', $logs[0]->get('notes')->value);
     $this->assertSame([4, 3], $left());
-    $this->assertSame(['died' => 1, 'missing' => 0], \Drupal::service(FlockReports::class)->losses($now - 86400, $now));
+    $this->assertSame(['died' => 1, 'missing' => 0], \Drupal::service(FlockReports::class)->losses($now() - 86400, $now()));
     $this->assertSame(0, \Drupal::service(FlockReports::class)->openDeaths());
 
     // 3 died, 1 is found by its band, and 2 are left to report.

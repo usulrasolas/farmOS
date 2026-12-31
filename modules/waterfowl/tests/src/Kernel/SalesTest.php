@@ -326,8 +326,9 @@ class SalesTest extends WaterfowlTestBase {
     $this->assertSame('Promised 24 table eggs to Sam, $10.00', $logs[0]->label());
     $this->assertSame($this->day(3), date('Y-m-d', (int) $logs[0]->get('timestamp')->value));
     $register = \Drupal::service(BirdRegister::class);
-    $now = \Drupal::time()->getCurrentTime();
-    $this->assertSame([[3, 0], 8], [$this->total(), $register->read($young, $now)['number']]);
+    // Read the clock each time, because a save can fall in the next second.
+    $now = fn () => \Drupal::time()->getCurrentTime();
+    $this->assertSame([[3, 0], 8], [$this->total(), $register->read($young, $now())['number']]);
     $this->assertCount(3, \Drupal::service(Sales::class)->promised());
 
     $done = $this->sell([], [
@@ -344,7 +345,7 @@ class SalesTest extends WaterfowlTestBase {
       'Sold: Runner 2 to Sam, $30.00',
     ], array_map(fn ($log) => $log->label(), $done));
     $this->assertSame(['Sold' => '1 birds', 'Price' => '30.00 USD'], $this->quantities($done[2]));
-    $this->assertSame([[2, 0], 5], [$this->total(), $register->read($young, $now)['number']]);
+    $this->assertSame([[2, 0], 5], [$this->total(), $register->read($young, $now())['number']]);
     $this->assertSame($this->day(0), date('Y-m-d', (int) $done[0]->get('timestamp')->value));
     $this->assertCount(0, \Drupal::service(Sales::class)->promised());
     $this->assertStringContainsString('no longer', $this->refused([], ['promised' => [$logs[0]->id() => ['status' => 'done']]]));
