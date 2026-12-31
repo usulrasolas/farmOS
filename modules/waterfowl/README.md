@@ -3,7 +3,7 @@
 Adds quick forms that are laid out for a phone:
 
 - **Flocks** adds flocks and goose pairs by name. The other forms need them.
-- The dashboard has a link to each of these forms and pages on top.
+- The dashboard has a link to each of these forms and pages, with the daily round on top.
 - **Daily round** records a whole round of the flocks on one page: feed, eggs, an
   estimated bird count, and any problem.
 - **Incubation** sets eggs, shows what is due, and records candling and hatches.
@@ -671,6 +671,32 @@ is qrcode-generator 2.0.4, MIT license, unchanged.
 Up to 48rem wide, the dashboard leaves out the map, the tables with tasks and the
 totals. It lists what is late or comes up within 14 days instead, and each line opens
 the form where that is done. The last link shows everything.
+
+**Daily round** is the wide button on top. Forms that are used rarely are under **More**.
+A login opens the dashboard, or the page that asked for the login. On **Hatch results**
+each row is a card.
+
+### Warning of a missing backup
+
+The backup runs outside this site. If it writes the time of each good backup to a file,
+in seconds since 1970, the dashboard warns once that is more than 36 hours ago. It also
+warns if the file can't be read. Let the web server read that one file, and name it in
+`settings.php`:
+
+```php
+$settings['farm_waterfowl_backup_file'] = '/path/to/last-ok';
+```
+
+### Housekeeping
+
+farmOS needs its cron to run, to look for security updates and to trim logs and old
+temporary files. If the server has no schedule for that, this runs it once a day, after a
+page was opened:
+
+```sh
+drush en automated_cron
+drush config:set automated_cron.settings interval 86400
+```
 
 ### A missing day is not a zero
 

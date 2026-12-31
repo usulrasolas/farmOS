@@ -148,7 +148,8 @@ class DailyRound extends QuickFormBase {
       ];
     }
     if (isset($form['feed'])) {
-      $form['feed']['#weight'] = $morning ? 20 : 0;
+      // Not 0, which would put it above everything that has no weight.
+      $form['feed']['#weight'] = $morning ? 20 : 5;
     }
     $form['flocks'] = ['#tree' => TRUE, '#weight' => 10];
     $quiet = $this->quietFlocks($flocks);

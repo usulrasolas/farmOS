@@ -137,6 +137,8 @@ class RoundComfortTest extends RoundBrowserTestBase {
     $page->fillField($boxes['Count'], '');
     $page->pressButton('Feed');
     $this->drupalGet('quick/daily_round', ['query' => ['flock' => $flock]]);
+    // Asked again on purpose, as the page changed in between.
+    // @phpstan-ignore method.alreadyNarrowedType
     $this->assertSame(['Eggs', 'Feed', 'Count'], $this->visible($boxes));
     $this->drupalGet('quick/daily_round');
     $this->assertSame(['Feed'], $this->visible($boxes));

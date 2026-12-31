@@ -125,19 +125,26 @@ class HatchController extends ControllerBase {
    * The rates come first, because they are what fits on a phone.
    */
   protected function table(TranslatableMarkup $title, array $header, array $rows): array {
+    $header = [
+      $this->t('Name'),
+      $this->t('Fertility'),
+      $this->t('Hatch of fertile'),
+      $this->t('Hatch of set'),
+      ...$header,
+    ];
+    // On a phone each row is a card, where each number has its name beside it.
+    foreach ($rows as &$row) {
+      foreach ($row as $column => &$cell) {
+        $cell = (is_array($cell) ? $cell : ['data' => $cell]) + ['data-label' => $header[$column]];
+      }
+    }
     return [
       '#type' => 'container',
       '#attributes' => ['class' => ['hatch-results']],
       'title' => ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $title],
       'table' => [
         '#type' => 'table',
-        '#header' => [
-          $this->t('Name'),
-          $this->t('Fertility'),
-          $this->t('Hatch of fertile'),
-          $this->t('Hatch of set'),
-          ...$header,
-        ],
+        '#header' => $header,
         '#rows' => $rows,
       ],
     ];
