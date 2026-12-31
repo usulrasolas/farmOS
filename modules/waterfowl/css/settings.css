@@ -36,4 +36,17 @@
   .waterfowl-breeds .form-element {
     padding-inline: 0.375rem;
   }
+
+  /* A long name of a breed must not push the price off the screen. */
+  .waterfowl-breeds .form-type--select {
+    width: 5rem;
+  }
+
+  .waterfowl-breeds td:first-child .form-type--select {
+    width: 6.5rem;
+  }
+
+  .waterfowl-breeds td:not(:first-child) .form-type--textfield {
+    min-width: 3.5rem;
+  }
 }
