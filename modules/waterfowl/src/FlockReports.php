@@ -281,19 +281,49 @@ class FlockReports {
    */
   public function deaths(int $from, int $to): int {
     $deaths = 0;
-    foreach ($this->eachLoss($from, $to) as ['fate' => $fate, 'number' => $number, 'log' => $log]) {
-      if ($fate === 'died' && $log->get(BirdRecorder::CAUSE)->value !== 'predator') {
+    foreach ($this->eachDeath($from, $to) as ['number' => $number, 'log' => $log]) {
+      if ($log->get(BirdRecorder::CAUSE)->value !== 'predator') {
         $deaths += $number;
+      }
+    }
+    return $deaths;
+  }
+
+  /**
+   * Add up the birds that predators took on each day, of all years.
+   *
+   * @return int[]
+   *   Numbers of birds keyed by day, oldest first.
+   */
+  public function raids(int $now): array {
+    $raids = [];
+    foreach ($this->eachDeath(0, $now) as ['number' => $number, 'log' => $log]) {
+      if ($number && $log->get(BirdRecorder::CAUSE)->value === 'predator') {
+        $day = Holds::day((int) $log->get('timestamp')->value);
+        $raids[$day] = ($raids[$day] ?? 0) + $number;
+      }
+    }
+    ksort($raids);
+    return $raids;
+  }
+
+  /**
+   * Go through the deaths, with the reports that nobody closed yet.
+   *
+   * @return iterable
+   *   Arrays with the keys number and log.
+   */
+  protected function eachDeath(int $from, int $to): iterable {
+    foreach ($this->eachLoss($from, $to) as $loss) {
+      if ($loss['fate'] === 'died') {
+        yield $loss;
       }
     }
     $storage = $this->entityTypeManager->getStorage('log');
     foreach ($storage->loadMultiple($this->openDeathQuery()->condition('timestamp', [$from, $to], 'BETWEEN')->execute()) as $log) {
-      if ($log->get(BirdRecorder::CAUSE)->value !== 'predator') {
-        // Without a number it is one bird.
-        $deaths += (int) (array_sum($this->amounts($log, [RoundRecorder::DEATHS])) ?: 1);
-      }
+      // Without a number it is one bird.
+      yield ['number' => (int) (array_sum($this->amounts($log, [RoundRecorder::DEATHS])) ?: 1), 'log' => $log];
     }
-    return $deaths;
   }
 
   /**

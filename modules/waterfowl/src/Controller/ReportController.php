@@ -17,8 +17,10 @@ use Drupal\farm_waterfowl\FlockReports;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\Money;
+use Drupal\farm_waterfowl\Night;
 use Drupal\farm_waterfowl\Purchases;
 use Drupal\farm_waterfowl\ReportMath;
+use Drupal\farm_waterfowl\Sky;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -37,6 +39,7 @@ class ReportController extends ControllerBase {
     protected Holds $holds,
     protected TimeInterface $time,
     protected BirdRegister $register,
+    protected Night $night,
   ) {}
 
   /**
@@ -135,6 +138,10 @@ class ReportController extends ControllerBase {
       ];
     }
     $content['grey'] = $missing ? $this->text($this->t('Grey means no entry. It isn’t counted as zero.')) : [];
+    if ($place = $this->night->place()) {
+      $minutes = (int) round(60 * Sky::hours(Holds::day($now), ...$place));
+      $content['daylight'] = $this->text($this->t('The yellow line is the length of the day, from 8 hours at the bottom to 16 at the top. Today has @hours h @minutes min of daylight.', ['@hours' => intdiv($minutes, 60), '@minutes' => $minutes % 60]));
+    }
     $quiet = [];
     foreach ($this->flockList->load() as ['flock' => $flock]) {
       if (!isset($flocks[$flock->id()])) {
@@ -268,6 +275,7 @@ class ReportController extends ControllerBase {
           [$this->t('Missing'), $losses['missing']],
         ]),
         'where' => $this->lossTable($from, $now),
+        'predators' => ['#type' => 'link', '#title' => $this->t('When predators come, by month and moon'), '#url' => Url::fromRoute('farm_waterfowl.predators')],
       ],
       'open' => $open ? $this->text($this->formatPlural(
         $open,
@@ -490,8 +498,27 @@ class ReportController extends ControllerBase {
       ], $averages, $bars),
       '#start' => date($this->unit === 'month' ? 'M Y' : 'M j', (int) strtotime($bars[0][0] . ' 12:00')),
       '#top' => $highest,
+      '#line' => $this->daylight($bars),
       '#end' => $this->unit === 'day' ? $this->t('today') : $this->t('now'),
     ];
+  }
+
+  /**
+   * Get the points of a line for the length of the day.
+   *
+   * The bottom of the chart is 8 hours and the top is 16, so that the line
+   * looks the same for every flock and period.
+   */
+  protected function daylight(array $bars): string {
+    if (!$place = $this->night->place()) {
+      return '';
+    }
+    $points = [];
+    foreach ($bars as $i => $days) {
+      $hours = Sky::hours($days[intdiv(count($days), 2)], ...$place);
+      $points[] = round(100 * ($i + 0.5) / count($bars), 2) . ',' . round(100 * (16 - max(8, min(16, $hours))) / 8, 2);
+    }
+    return implode(' ', $points);
   }
 
   /**

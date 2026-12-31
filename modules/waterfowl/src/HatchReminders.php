@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\farm_waterfowl;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Render\Markup;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -61,6 +62,49 @@ class HatchReminders {
     }
     // The one that started first is the most urgent.
     array_multisort($starts, array_keys($links), $links);
+    return $links;
+  }
+
+  /**
+   * Count down the days to each hatch, with the next one first.
+   *
+   * @return array
+   *   Links to the Incubation form, with an egg that is cracked the more the
+   *   nearer the hatch is.
+   */
+  public function countdown(): array {
+    $url = Url::fromUserInput('/quick/incubation');
+    if (!$url->isRouted() || !$url->access($this->currentUser)) {
+      return [];
+    }
+    $now = $this->time->getCurrentTime();
+    $left = [];
+    $batches = $this->eggBatches->open();
+    foreach ($batches as $id => $data) {
+      if (isset($data['due']['hatch'])) {
+        $left[$id] = EggBatches::days($now, (int) $data['due']['hatch']->get('timestamp')->value);
+      }
+    }
+    asort($left);
+    $links = [];
+    foreach ($left as $id => $days) {
+      $cracks = EggArt::cracks($days);
+      $links[$id] = [
+        '#type' => 'inline_template',
+        '#template' => '<a class="hatch-egg hatch-egg--{{ cracks }}" href="{{ url }}">{{ egg }}<strong>{{ days }}</strong><span>{{ breed }}</span></a>',
+        '#context' => [
+          'cracks' => $cracks,
+          'url' => (clone $url)->setOption('fragment', "batch-$id")->toString(),
+          'egg' => Markup::create(EggArt::svg($cracks)),
+          'days' => match (TRUE) {
+            $days < 0 => $this->formatPlural(-$days, '1 day late', '@count days late'),
+            $days === 0 => $this->t('today'),
+            default => $this->formatPlural($days, '1 day', '@count days'),
+          },
+          'breed' => (string) $batches[$id]['batch']->get('egg_breed')->entity?->label(),
+        ],
+      ];
+    }
     return $links;
   }
 

@@ -81,6 +81,23 @@ birds was never entered has U = 0, so there the report is all that is saved.
 The cause of a death can be picked with one tap: predator, illness or injury. It is
 saved with the log, also on the Birds form. If nothing is picked it isn't known.
 
+### Photos
+
+Under **Problem**, **Add a photo** opens the camera or the pictures on the phone. The
+photo is saved on the log of that problem, together with everything else in the round.
+A photo by itself is a problem of the kind Other.
+
+The phone first draws the photo again, with 1280 pixels on the longer side at most, and
+lowers the quality until it is 200,000 bytes or less. Only the pixels are drawn, so where
+it was taken isn't in it. The server checks it, draws it once more, and keeps it as a
+private file, which only users who may see the log can open.
+
+It is sent as text in the entry itself, which takes 4 characters for 3 bytes. An entry is
+kept twice on the phone while it waits, once to send and once to change, so a photo takes
+up to 2 × 200,000 × 4 ÷ 3 ≈ 533,000 characters. Browsers keep about 5 million for a site,
+so 9 photos fit while there is no connection. After that the form says so and
+keeps the entry.
+
 ### Another day
 
 **Yesterday**, or a date in the box beside it, saves the round for that day at noon.
@@ -658,6 +675,13 @@ cause that nobody entered counts as not known.
   Purchases. The file has one line for each of them, for a spreadsheet. Only those who
   may see sales and spending can open it.
 
+### Photos of birds, and trading cards
+
+Look up a band and open **Trading card**. It shows the newest photo, the breed, the day it
+hatched and the parents. **Add a photo** is there for users who may change the bird.
+**Print** makes the card 2.5 × 3.5 inches, which fits the usual card sleeves. Adding a
+photo there needs a connection.
+
 ### What I can sell today
 
 `/farm/waterfowl/for-sale` writes a list for Facebook or a message, with prices from the
@@ -707,6 +731,33 @@ With the latitude and the longitude of the farm in the settings, the dashboard h
 button from 2 hours before sunset until sunrise. One tap saves an observation log, and
 the button then says who did it and when. If nobody did after sunset, the dashboard asks.
 A night goes from noon to noon. If it was tapped by mistake, delete the log.
+
+### Days to the hatch
+
+The dashboard has an egg for each batch that is set, with the days that are left. It
+cracks from 3 days before the hatch, more on the last day, and opens on the day itself.
+
+### The length of the day
+
+With the place of the farm in the settings, the egg chart of the flock reports has a line
+for the hours from sunrise to sunset, which laying follows. The bottom is 8 hours and the
+top is 16. Each bar takes the day in its middle.
+
+### When predators come
+
+`/farm/waterfowl/predators` counts raids by month and by the phase of the moon. A raid is a
+day with a loss to a predator, however many birds it took, because birds lost in one night
+aren't independent.
+
+The moon goes by the mean month of 29.530588853 days since the new moon of January 6, 2000
+at 18:14 UTC, which is up to 14 hours off. Each phase is a quarter of that month, centered
+on its name. So if the moon doesn't matter, each phase has E = n ÷ 4 of n raids. With the
+numbers O that there were,
+
+χ² = Σ (O − E)² ÷ E
+
+is over 7.81 by chance less than once in 20 times (3 degrees of freedom). From 20 raids on,
+E is at least 5, which this test needs, and the page says whether the moon seems to matter.
 
 ### Pen codes
 

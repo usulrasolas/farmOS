@@ -21,7 +21,7 @@ class ThemeHooks {
   public function theme(): array {
     return [
       'waterfowl_bars' => [
-        'variables' => ['label' => '', 'bars' => [], 'start' => '', 'top' => '', 'end' => ''],
+        'variables' => ['label' => '', 'bars' => [], 'start' => '', 'top' => '', 'end' => '', 'line' => ''],
       ],
     ];
   }

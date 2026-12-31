@@ -106,6 +106,7 @@ class RoundRecorder extends RecorderBase {
     protected BirdRecorder $birdRecorder,
     protected Reminders $reminders,
     protected EggCheck $eggCheck,
+    protected Photos $photos,
   ) {
     parent::__construct($database, $entity_type_manager, $current_user, $time);
   }
@@ -402,8 +403,9 @@ class RoundRecorder extends RecorderBase {
       $problem[$key] = trim($value);
     }
     $problem['number'] = $this->number($problem['number'] ?? NULL, (string) $flock->label(), 'Number of birds');
+    $problem['photo'] = $this->photos->read($problem['photo'] ?? NULL);
     if ($problem['kind'] === '') {
-      if ($problem['band'] === '' && $problem['note'] === '' && $problem['number'] === NULL) {
+      if ($problem['band'] === '' && $problem['note'] === '' && $problem['number'] === NULL && $problem['photo'] === NULL) {
         return NULL;
       }
       $problem['kind'] = 'other';
@@ -521,6 +523,7 @@ class RoundRecorder extends RecorderBase {
       $logs[] = $this->saveLog('observation', RoundNames::count((string) $flock->label(), $count), [$flock], $timestamp, [$this->countQuantity(self::COUNT, $count, 'birds')]);
     }
 
+    $before = count($logs);
     // A bird that died and was found by its band needs nothing more.
     if (isset($problem['dead'])) {
       $logs[] = $this->birdRecorder->saveDeath($problem['dead']);
@@ -549,6 +552,12 @@ class RoundRecorder extends RecorderBase {
           ],
         ],
       );
+    }
+    // The last one is the report that is still open, if there is one.
+    if (isset($problem['photo']) && count($logs) > $before) {
+      $log = end($logs);
+      $this->photos->add($log, $problem['photo']);
+      $this->validateAndSave($log);
     }
     return $logs;
   }
