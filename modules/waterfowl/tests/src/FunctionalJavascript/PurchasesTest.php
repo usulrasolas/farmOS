@@ -36,7 +36,7 @@ class PurchasesTest extends FarmWebDriverTestBase {
     $this->drupalGet('quick/purchases');
     $page = $this->getSession()->getPage();
     $save = fn () => $page->find('css', '.daily-round [type=submit]');
-    $page->selectFieldOption('bought[feed1][feed]', 'Waterfowl');
+    $page->selectFieldOption('bought[feed1][feed]', 'Layer');
     $page->fillField('bought[feed1][bags]', '4');
     $page->fillField('bought[feed1][size]', '50');
     $page->fillField('bought[feed1][cost]', '72');
@@ -44,14 +44,14 @@ class PurchasesTest extends FarmWebDriverTestBase {
     $page->fillField('bought[item1][cost]', '8');
     $this->assertSame('Save 2 entries', $save()->getValue());
     $save()->press();
-    $this->waitForStatus('Bought 4 × 50 lb Waterfowl, $72.00 ($0.36 a lb)');
+    $this->waitForStatus('Bought 4 × 50 lb Layer, $72.00 ($0.36 a lb)');
 
-    $this->assertNotNull($this->assertSession()->waitForButton('Waterfowl · 4 × 50 lb · $72.00'));
-    $page->pressButton('Waterfowl · 4 × 50 lb · $72.00');
-    $page->pressButton('Waterfowl · 4 × 50 lb · $72.00');
+    $this->assertNotNull($this->assertSession()->waitForButton('Layer · 4 × 50 lb · $72.00'));
+    $page->pressButton('Layer · 4 × 50 lb · $72.00');
+    $page->pressButton('Layer · 4 × 50 lb · $72.00');
     $this->assertSame('Save 1 entry', $save()->getValue());
     $save()->press();
-    $this->waitForStatus('Bought 4 × 50 lb Waterfowl, $72.00');
+    $this->waitForStatus('Bought 4 × 50 lb Layer, $72.00');
     $this->assertCount(3, \Drupal::entityQuery('log')->accessCheck(FALSE)->condition('type', 'waterfowl_purchase')->execute());
   }
 

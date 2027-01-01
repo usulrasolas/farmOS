@@ -31,7 +31,8 @@ It doesn't change any other farmOS module.
 4. To record feed, open **Setup > Waterfowl settings**
    (`/farm/settings/waterfowl`) and add a feeding group for each set of flocks
    that eat together, with the unit you measure in. The same page has the list of
-   feeds to pick from.
+   feeds to pick from, and the currency and the weight. Set those two before the
+   first sale or purchase, because they can't be changed after it.
 5. Open **Quick forms > Move** (`/quick/move`), pick a flock, type the name of its
    pen and tick that it is its home. Do this for each flock that has one.
 6. Open **Quick forms > Daily round** (`/quick/daily_round`).
@@ -572,7 +573,7 @@ so a usual sale is one tap and Save.
 | Not on record, without a known flock | A sale log that changes no bird |
 | Promised for a later day | The same log, but pending. It changes no bird until it is handed over |
 
-A price is for everything in that part of the sale, in US dollars. A buyer's name is
+A price is for everything in that part of the sale, in the currency of the settings. A buyer's name is
 optional, and nothing else about the buyer is asked. What was promised for today or
 earlier shows on the daily round. Selling eggs doesn't change an inventory of eggs.
 
@@ -615,6 +616,20 @@ together, counted from the first one due.
 it doesn't know about flocks, head counts or holds, and it has to be installed
 separately. The log type here has its own ID, so both can be used on one site.
 
+## Currency and weight
+
+These are set at `/farm/settings/waterfowl`. A new site starts with US dollars and lb.
+
+| Setting | Used for | Fixed after |
+| --- | --- | --- |
+| Currency, such as USD | The unit of each price and cost | The first sale with a price, or purchase |
+| Sign, such as $ | In front of each amount. A record keeps the sign it was saved with in its name | Never |
+| Weight, lb or kg | Feed that is bought or left. How long feed lasts counts only what was fed in the same unit | The first purchase or count of feed |
+
+Amounts in different units can't be added up, so a unit is fixed once a record has it.
+Where the text below says lb, it is the weight that is set. Amounts are in hundredths,
+so a currency without cents shows `.00`.
+
 ## Purchases
 
 Open **Quick forms > Purchases** (`/quick/purchases`). Each thing that was bought
@@ -628,7 +643,7 @@ bought, the day and a note are optional, and go on each log.
 | Supplies | What it is, cost for all | How many, and what it is for |
 
 The feeds come from the list at `/farm/settings/waterfowl`. Costs are what was paid
-in US dollars, so include the tax if you want it to count. Something free costs 0.
+in the currency of the settings, so include the tax if you want it to count. Something free costs 0.
 
 With n the bags, w the lb a bag and C the cost for all:
 
@@ -788,7 +803,8 @@ totals. It lists what is late or comes up within 14 days instead, and each line 
 the form where that is done. The last link shows everything.
 
 **Daily round** is the wide button on top. Forms that are used rarely are under **More**.
-A login opens the dashboard, or the page that asked for the login. On **Hatch results**
+If **Open the dashboard after a login** is on in the settings, a login opens the
+dashboard, or the page that asked for the login. On **Hatch results**
 each row is a card.
 
 ### Warning of a missing backup

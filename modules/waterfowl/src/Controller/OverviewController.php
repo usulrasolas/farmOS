@@ -13,6 +13,7 @@ use Drupal\farm_waterfowl\BandLookup;
 use Drupal\farm_waterfowl\HatchMath;
 use Drupal\farm_waterfowl\Ledger;
 use Drupal\farm_waterfowl\PairReport;
+use Drupal\farm_waterfowl\Units;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -26,6 +27,7 @@ class OverviewController extends ControllerBase {
     protected PairReport $pairs,
     protected Ledger $ledger,
     protected TimeInterface $time,
+    protected Units $units,
   ) {}
 
   /**
@@ -151,9 +153,9 @@ class OverviewController extends ControllerBase {
     $months = $this->ledger->months($year);
     $row = fn (string|MarkupInterface $name, array $month): array => [
       $name,
-      $this->dollars($month['income']),
-      $this->dollars($month['spending']),
-      $this->dollars($month['income'] - $month['spending']),
+      $this->units->money($month['income']),
+      $this->units->money($month['spending']),
+      $this->units->money($month['income'] - $month['spending']),
     ];
     $rows = [];
     foreach ($months as $month => $data) {
@@ -220,13 +222,6 @@ class OverviewController extends ControllerBase {
       ];
     }
     return $build;
-  }
-
-  /**
-   * Write whole cents as dollars.
-   */
-  protected function dollars(int $cents): string {
-    return ($cents < 0 ? '-' : '') . '$' . number_format(abs($cents) / 100, 2);
   }
 
   /**

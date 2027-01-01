@@ -35,11 +35,6 @@ class Sales {
   public const string BIRDS = 'Sold';
   public const string PRICE = 'Price';
 
-  /**
-   * The unit of a price.
-   */
-  public const string CURRENCY = 'USD';
-
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
     protected AccountInterface $currentUser,

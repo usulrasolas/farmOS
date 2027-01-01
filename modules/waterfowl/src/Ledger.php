@@ -16,6 +16,7 @@ class Ledger {
 
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
+    protected Units $units,
   ) {}
 
   /**
@@ -126,7 +127,7 @@ class Ledger {
       'sale' => FALSE,
       'what' => (string) $log->get('purchase_item')->value,
       'number' => $number === NULL ? '' : Purchases::trim((float) $number),
-      'unit' => $number === NULL ? '' : ($feed ? Purchases::UNIT : 'items'),
+      'unit' => $number === NULL ? '' : ($feed ? $this->units->weight() : 'items'),
       'who' => (string) $log->get('purchase_from')->value,
       'cents' => isset($amounts[Purchases::COST]) ? (int) round(100 * (float) $amounts[Purchases::COST]) : NULL,
     ];

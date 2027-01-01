@@ -31,6 +31,7 @@ class InstallTest extends KernelTestBase {
    * Test the settings before, during and after.
    */
   public function testInstallAndUninstall(): void {
+    $this->installConfig(['system']);
     $this->config('system.site')->set('name', 'Before')->save();
     $this->config('gin.settings')->set('logo.path', 'old.png')->set('enable_darkmode', '0')->save();
     require_once dirname(__DIR__, 3) . '/duckduckos.install';
@@ -40,6 +41,14 @@ class InstallTest extends KernelTestBase {
     $this->assertSame('DuckDuckOS', $this->config('system.site')->get('name'));
     $this->assertStringEndsWith('duckduckos/images/logo.svg', $this->config('gin.settings')->get('logo.path'));
     $this->assertSame('auto', $this->config('gin.settings')->get('enable_darkmode'));
+
+    // The address follows the module to another folder, but another logo stays.
+    $logo = $this->config('gin.settings')->get('logo.path');
+    $this->config('gin.settings')->set('logo.path', 'old/duckduckos/images/logo.svg')->set('favicon.path', 'mine.svg')->save();
+    $this->enableModules(['duckduckos']);
+    \Drupal::moduleHandler()->invokeAll('rebuild');
+    $this->assertSame($logo, $this->config('gin.settings')->get('logo.path'));
+    $this->assertSame('mine.svg', $this->config('gin.settings')->get('favicon.path'));
 
     duckduckos_uninstall(FALSE);
     $this->assertSame('Before', $this->config('system.site')->get('name'));

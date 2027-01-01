@@ -21,6 +21,7 @@ use Drupal\farm_waterfowl\SaleRecorder;
 use Drupal\farm_waterfowl\Sales as SaleReader;
 use Drupal\farm_waterfowl\Stock;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
+use Drupal\farm_waterfowl\Units;
 
 /**
  * Sales quick form.
@@ -59,6 +60,7 @@ class Sales extends QuickFormBase {
     protected UuidInterface $uuid,
     protected Stock $stock,
     protected PriceList $priceList,
+    protected Units $units,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -70,6 +72,7 @@ class Sales extends QuickFormBase {
     $now = $this->time->getCurrentTime();
     $form = $this->birdForm($form, 'sales', 'farm_waterfowl.sales');
     $form['#attached']['library'][] = 'farm_waterfowl/sales';
+    $form['#attached']['drupalSettings']['farmWaterfowl']['symbol'] = $this->units->symbol();
     $form['#attached']['drupalSettings']['farmWaterfowl']['recent'] = $this->sales->recent();
     $form['#attached']['drupalSettings']['farmWaterfowl']['prices'] = $this->prices($now);
     $today = Holds::day($now);
@@ -308,7 +311,7 @@ class Sales extends QuickFormBase {
         '#type' => 'details',
         '#title' => $eggs ? $this->t('Other price, or which eggs') : $this->t('Other price'),
         '#open' => $eggs && $promise['holds'],
-        'price' => $this->priceField([...$parents, 'price']),
+        'price' => $this->priceField($this->t('Price for all, @symbol', ['@symbol' => $this->units->symbol()]), [...$parents, 'price']),
       ] + ($eggs ? $this->laidFields($parents, $flocks) : []),
     ];
   }
@@ -321,7 +324,7 @@ class Sales extends QuickFormBase {
       '#type' => 'container',
       '#attributes' => ['class' => ['birds__pair']],
       'number' => $this->numberField($title, [...$parents, 'number']),
-      'price' => $this->priceField([...$parents, 'price']),
+      'price' => $this->priceField($this->t('Price for all, @symbol', ['@symbol' => $this->units->symbol()]), [...$parents, 'price']),
     ];
   }
 

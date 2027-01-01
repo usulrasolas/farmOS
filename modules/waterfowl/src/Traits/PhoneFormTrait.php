@@ -45,8 +45,8 @@ trait PhoneFormTrait {
   /**
    * Build a box for a price or a cost.
    */
-  protected function priceField(array $parents, ?TranslatableMarkup $title = NULL): array {
-    $field = $this->numberField($title ?? $this->t('Price for all, $'), $parents);
+  protected function priceField(TranslatableMarkup $title, array $parents): array {
+    $field = $this->numberField($title, $parents);
     $field['#attributes']['inputmode'] = 'decimal';
     return $field;
   }

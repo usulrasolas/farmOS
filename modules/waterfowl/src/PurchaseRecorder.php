@@ -46,9 +46,10 @@ class PurchaseRecorder extends RecorderBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
+    Units $units,
     protected FeedGroups $feedGroups,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $units);
   }
 
   /**
@@ -124,26 +125,27 @@ class PurchaseRecorder extends RecorderBase {
     if ($bags === 0) {
       $this->refuse($this->t('The number of bags of @feed can’t be 0.', ['@feed' => $feed]));
     }
+    $unit = $this->units->weight();
     $size = $values['size'] ?? NULL;
     if ($size === NULL) {
-      $this->refuse($this->t('Enter how many lb of @feed are in each bag.', ['@feed' => $feed]));
+      $this->refuse($this->t('Enter how many @unit of @feed are in each bag.', ['@unit' => $unit, '@feed' => $feed]));
     }
     $size = is_scalar($size) ? trim((string) $size) : '';
-    // Whole hundredths of a pound, so that the total is exact.
+    // Whole hundredths, so that the total is exact.
     $hundredths = preg_match('/^(\d{1,5}(\.\d{0,2})?|\.\d{1,2})$/D', $size) ? (int) round(100 * (float) $size) : 0;
     if (!$hundredths) {
-      $this->refuse($this->t('The lb of @feed must be a number above 0, such as 50 or 33.5.', ['@feed' => $feed]));
+      $this->refuse($this->t('The @unit of @feed must be a number above 0, such as 50 or 33.5.', ['@unit' => $unit, '@feed' => $feed]));
     }
     $cost = $this->cost($values, $feed);
     $total = ($bags ?? 1) * $hundredths;
-    $amount = ($bags === NULL ? '' : "$bags × ") . Purchases::trim($hundredths / 100) . ' ' . Purchases::UNIT;
+    $amount = ($bags === NULL ? '' : "$bags × ") . Purchases::trim($hundredths / 100) . ' ' . $unit;
     $quantities = [
       fn () => $this->createQuantity([
         'type' => 'standard',
         'measure' => 'weight',
         'label' => Purchases::WEIGHT,
         'value' => ['numerator' => $total, 'denominator' => 100],
-        'units' => Purchases::UNIT,
+        'units' => $unit,
       ]),
       fn () => $this->moneyQuantity(Purchases::COST, $cost),
     ];
@@ -151,7 +153,7 @@ class PurchaseRecorder extends RecorderBase {
       $quantities[] = fn () => $this->countQuantity(Purchases::BAGS, $bags, 'bags');
     }
     return [
-      'name' => sprintf('Bought %s %s, $%s ($%.2F a %s)', $amount, $feed, $cost, 100 * (float) $cost / $total, Purchases::UNIT),
+      'name' => sprintf('Bought %1$s %2$s, %6$s%3$s (%6$s%4$.2F a %5$s)', $amount, $feed, $cost, 100 * (float) $cost / $total, $unit, $this->units->symbol()),
       'purchase_kind' => 'feed',
       'purchase_item' => $feed,
       'quantity' => $quantities,
@@ -181,7 +183,7 @@ class PurchaseRecorder extends RecorderBase {
       $quantities[] = fn () => $this->countQuantity(Purchases::ITEMS, $number, 'items');
     }
     return [
-      'name' => 'Bought ' . ($number === NULL ? '' : "$number × ") . "$name, \$$cost",
+      'name' => 'Bought ' . ($number === NULL ? '' : "$number × ") . "$name, {$this->units->symbol()}$cost",
       'purchase_kind' => $kind,
       'purchase_item' => $name,
       'quantity' => $quantities,

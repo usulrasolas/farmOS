@@ -135,8 +135,10 @@ With Docker running, this checks the code style and runs the tests of both modul
 modules/waterfowl/tests/run.sh
 ```
 
-Add `code`, `kernel` or `browser` to run one part. GitHub runs all three for each
-pull request, and farmOS's own tests as well.
+Add `code`, `kernel` or `browser` to run one part. GitHub runs all three for
+each pull request, and farmOS's own tests as well. With `STOCK=1` in front it
+tests the two modules on farmOS as it is published, without the fixes below.
+GitHub does that as well.
 
 ## Fixes to farmOS
 

@@ -72,6 +72,23 @@ abstract class WaterfowlTestBase extends QuickFormTestBase {
       'farm_waterfowl',
     ]);
     $this->installSchema('farm_waterfowl', ['farm_waterfowl_round']);
+
+    // The lists of a farm that has filled in the settings.
+    $breed = fn (string $name, int $lockdown, int $hatch, int $early) => ['name' => $name, 'candle' => 7, 'lockdown' => $lockdown, 'hatch' => $hatch, 'early' => $early];
+    $this->config('farm_waterfowl.settings')
+      ->set('feeds', ['Waterfowl', 'All-Flock', 'Feather-Fixer', 'Scratch', 'Fancy-Scratch'])
+      ->set('breeds', [
+        $breed('Call duck', 25, 28, 2),
+        $breed('Mixed farm duck', 25, 28, 0),
+        $breed('Golden 300', 25, 28, 0),
+        $breed('Rouen', 25, 28, 0),
+        $breed('Runner', 25, 28, 0),
+        $breed('Swedish', 25, 28, 0),
+        $breed('White Layer', 25, 28, 0),
+        $breed('Toulouse goose', 27, 30, 2),
+        $breed('Dewlap Toulouse goose', 27, 30, 2),
+      ])
+      ->save();
   }
 
   /**

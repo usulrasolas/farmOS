@@ -40,6 +40,7 @@ abstract class RecorderBase {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected AccountInterface $currentUser,
     protected TimeInterface $time,
+    protected Units $units,
   ) {}
 
   /**
@@ -186,7 +187,7 @@ abstract class RecorderBase {
     if ($price === NULL) {
       return NULL;
     }
-    $price = is_scalar($price) ? ltrim(trim((string) $price), '$ ') : '';
+    $price = is_scalar($price) ? ltrim(trim((string) $price), $this->units->symbol() . ' ') : '';
     if (!preg_match('/^(\d{1,6}(\.\d{0,2})?|\.\d{1,2})$/D', $price)) {
       $this->refuse($this->t('The @label must be a number such as 5 or 12.50, for everything together.', ['@label' => $label]));
     }
@@ -217,7 +218,7 @@ abstract class RecorderBase {
       'measure' => 'value',
       'label' => $label,
       'value' => ['numerator' => $fraction->getNumerator(), 'denominator' => $fraction->getDenominator()],
-      'units' => Sales::CURRENCY,
+      'units' => $this->units->currency(),
     ]);
   }
 

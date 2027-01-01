@@ -9,7 +9,6 @@ use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
-use Drupal\farm_location\AssetLocationInterface;
 use Drupal\fraction\Fraction;
 use Drupal\log\Entity\LogInterface;
 use Drupal\quantity\Entity\QuantityInterface;
@@ -101,14 +100,15 @@ class RoundRecorder extends RecorderBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
-    protected AssetLocationInterface $assetLocation,
+    Units $units,
+    protected Places $places,
     protected FeedGroups $feedGroups,
     protected BirdRecorder $birdRecorder,
     protected Reminders $reminders,
     protected EggCheck $eggCheck,
     protected Photos $photos,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $units);
   }
 
   /**
@@ -368,8 +368,8 @@ class RoundRecorder extends RecorderBase {
         $parts[] = "$number " . RoundNames::stockEggs($labels[$kind], $number);
       }
       foreach ($part === 'left' ? $stock['feed'] : [] as $feed => $amount) {
-        $quantities[] = $this->feedQuantity(Stock::FEED, $amount, Purchases::UNIT, (string) $feed);
-        $parts[] = "$amount " . Purchases::UNIT . " $feed";
+        $quantities[] = $this->feedQuantity(Stock::FEED, $amount, $this->units->weight(), (string) $feed);
+        $parts[] = "$amount " . $this->units->weight() . " $feed";
       }
       if ($quantities) {
         $logs[] = $this->saveLog('observation', RoundNames::stock($part === 'used', $parts), [], $timestamp, $quantities);
@@ -580,7 +580,7 @@ class RoundRecorder extends RecorderBase {
       'name' => $this->trimString($name, 255),
       'timestamp' => $timestamp,
       'asset' => $flocks,
-      'location' => count($flocks) === 1 ? $this->assetLocation->getLocation($flocks[0], $timestamp) : [],
+      'location' => count($flocks) === 1 ? array_values($this->places->movedTo($flocks[0], $timestamp)) : [],
       'quantity' => $quantities,
     ]);
   }

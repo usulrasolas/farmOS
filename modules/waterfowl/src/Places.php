@@ -9,8 +9,6 @@ use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
-use Drupal\farm_group\GroupMembershipInterface;
-use Drupal\farm_location\AssetLocationInterface;
 
 /**
  * Reads where flocks and birds are.
@@ -19,6 +17,10 @@ use Drupal\farm_location\AssetLocationInterface;
  * things: moving a bird doesn't change its flock, and the other way around. A
  * flock can have a home, and is there until a move says otherwise. A bird is
  * where its flock is, unless it was moved by itself after that.
+ *
+ * This reads the moves itself and doesn't ask farmOS, because farmOS doesn't
+ * look at the flock around a flock. A bird in a pair would stay behind when the
+ * geese around that pair are moved.
  */
 class Places {
 
@@ -39,8 +41,6 @@ class Places {
 
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
-    protected GroupMembershipInterface $groupMembership,
-    protected AssetLocationInterface $assetLocation,
     protected AccountInterface $currentUser,
     protected ConfigFactoryInterface $configFactory,
     protected Connection $database,
@@ -50,6 +50,8 @@ class Places {
    * Answer many questions about flocks and places from one reading of the logs.
    *
    * What is run may not save anything, because it would not see that change.
+   * Every public method that reads moves uses this, so a single question reads
+   * them once too.
    */
   public function during(callable $read): mixed {
     if ($this->history) {
@@ -72,9 +74,17 @@ class Places {
    *   The groups, keyed by ID.
    */
   public function groups(AssetInterface $asset, int $time): array {
-    return $this->history
-      ? $this->assets($this->history->groups((int) $asset->id(), $time))
-      : self::byId($this->groupMembership->getGroup($asset, $time));
+    return $this->during(fn () => $this->assets($this->history->groups((int) $asset->id(), $time)));
+  }
+
+  /**
+   * Get where the last move put an asset, without looking at homes.
+   *
+   * @return \Drupal\asset\Entity\AssetInterface[]
+   *   The places, keyed by ID.
+   */
+  public function movedTo(AssetInterface $asset, int $time): array {
+    return $this->during(fn () => $this->assets($this->history->locations((int) $asset->id(), $time)));
   }
 
   /**
@@ -122,15 +132,17 @@ class Places {
    *   flock.
    */
   public function flocks(AssetInterface $asset, int $time): array {
-    $found = [];
-    $next = [$asset];
-    while ($each = array_shift($next)) {
-      if (!isset($found[$each->id()])) {
-        $found[$each->id()] = $each;
-        array_push($next, ...array_values($this->groups($each, $time)));
+    return $this->during(function () use ($asset, $time): array {
+      $found = [];
+      $next = [$asset];
+      while ($each = array_shift($next)) {
+        if (!isset($found[$each->id()])) {
+          $found[$each->id()] = $each;
+          array_push($next, ...array_values($this->groups($each, $time)));
+        }
       }
-    }
-    return array_filter($found, fn (AssetInterface $flock) => $flock->bundle() === 'group');
+      return array_filter($found, fn (AssetInterface $flock) => $flock->bundle() === 'group');
+    });
   }
 
   /**
@@ -141,21 +153,20 @@ class Places {
    *   names more. Empty if it isn't known.
    */
   public function of(AssetInterface $asset, int $time): array {
-    $flocks = $this->flocks($asset, $time);
-    foreach ([$asset, ...$flocks] as $each) {
-      $places = $this->history
-        ? $this->assets($this->history->locations((int) $each->id(), $time))
-        : self::byId($this->assetLocation->getLocation($each, $time));
-      if ($places) {
-        return $places;
+    return $this->during(function () use ($asset, $time): array {
+      $flocks = $this->flocks($asset, $time);
+      foreach ([$asset, ...$flocks] as $each) {
+        if ($places = $this->movedTo($each, $time)) {
+          return $places;
+        }
       }
-    }
-    foreach ($flocks as $flock) {
-      if ($home = $this->home($flock)) {
-        return [$home->id() => $home];
+      foreach ($flocks as $flock) {
+        if ($home = $this->home($flock)) {
+          return [$home->id() => $home];
+        }
       }
-    }
-    return [];
+      return [];
+    });
   }
 
   /**
@@ -185,15 +196,15 @@ class Places {
    *   The assets, keyed by ID.
    */
   public function at(AssetInterface $place, int $time): array {
-    $assets = $this->history
-      ? $this->assets($this->history->in((int) $place->id(), $time))
-      : $this->assetLocation->getAssetsByLocation([$place], $time);
-    foreach ($this->residents($place) as $id => $flock) {
-      if (isset($this->of($flock, $time)[$place->id()])) {
-        $assets[$id] = $flock;
+    return $this->during(function () use ($place, $time): array {
+      $assets = $this->assets($this->history->in((int) $place->id(), $time));
+      foreach ($this->residents($place) as $id => $flock) {
+        if (isset($this->of($flock, $time)[$place->id()])) {
+          $assets[$id] = $flock;
+        }
       }
-    }
-    return array_filter($assets, fn (AssetInterface $asset) => in_array($asset->bundle(), ['group', 'animal'], TRUE) && !$asset->get('archived')->value);
+      return array_filter($assets, fn (AssetInterface $asset) => in_array($asset->bundle(), ['group', 'animal'], TRUE) && !$asset->get('archived')->value);
+    });
   }
 
   /**
@@ -206,14 +217,16 @@ class Places {
    *   The flocks, keyed by ID.
    */
   public function hosts(AssetInterface $place, int $time): array {
-    $hosts = array_filter(
-      $this->residents($place) + $this->at($place, $time),
-      fn (AssetInterface $asset) => $asset->bundle() === 'group',
-    );
-    return array_filter($hosts, fn (AssetInterface $flock) => !array_intersect_key(
-      array_diff_key($this->flocks($flock, $time), [$flock->id() => TRUE]),
-      $hosts,
-    ));
+    return $this->during(function () use ($place, $time): array {
+      $hosts = array_filter(
+        $this->residents($place) + $this->at($place, $time),
+        fn (AssetInterface $asset) => $asset->bundle() === 'group',
+      );
+      return array_filter($hosts, fn (AssetInterface $flock) => !array_intersect_key(
+        array_diff_key($this->flocks($flock, $time), [$flock->id() => TRUE]),
+        $hosts,
+      ));
+    });
   }
 
   /**
@@ -228,19 +241,21 @@ class Places {
    *   The flocks, keyed by ID. Empty if it isn't a guest.
    */
   public function sharedWith(AssetInterface $asset, int $time): array {
-    $own = $this->flocks($asset, $time);
-    $shared = [];
-    foreach ($this->of($asset, $time) as $place) {
-      $residents = $this->residents($place);
-      $there = $this->at($place, $time);
-      if (array_intersect_key($residents ?: $there, $own)) {
-        continue;
+    return $this->during(function () use ($asset, $time): array {
+      $own = $this->flocks($asset, $time);
+      $shared = [];
+      foreach ($this->of($asset, $time) as $place) {
+        $residents = $this->residents($place);
+        $there = $this->at($place, $time);
+        if (array_intersect_key($residents ?: $there, $own)) {
+          continue;
+        }
+        foreach ($there as $other) {
+          $shared += $this->flocks($other, $time);
+        }
       }
-      foreach ($there as $other) {
-        $shared += $this->flocks($other, $time);
-      }
-    }
-    return array_diff_key($shared, $own);
+      return array_diff_key($shared, $own);
+    });
   }
 
   /**

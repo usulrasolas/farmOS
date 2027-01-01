@@ -35,6 +35,7 @@ services:
   Drupal\farm_waterfowl\HatchPlan: ~
   Drupal\farm_waterfowl\LossWatch: ~
   Drupal\farm_waterfowl\Night: ~
+  Drupal\farm_waterfowl\Units: ~
   Drupal\farm_waterfowl\EventSubscriber\MoneyQuerySubscriber:
     tags:
       - { name: event_subscriber }

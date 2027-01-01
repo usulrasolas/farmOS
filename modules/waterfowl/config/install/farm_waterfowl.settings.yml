@@ -1,22 +1,15 @@
 feeds:
-  - Waterfowl
-  - All-Flock
-  - Feather-Fixer
+  - Starter
+  - Grower
+  - Layer
   - Scratch
-  - Fancy-Scratch
 feed_groups: { }
 # Days are counted from the day the eggs are set. "early" is how many days before
 # the hatch day to start watching. See the README for sources.
 breeds:
+  - { name: 'Duck', candle: 7, lockdown: 25, hatch: 28, early: 0 }
   - { name: 'Call duck', candle: 7, lockdown: 25, hatch: 28, early: 2 }
-  - { name: 'Mixed farm duck', candle: 7, lockdown: 25, hatch: 28, early: 0 }
-  - { name: 'Golden 300', candle: 7, lockdown: 25, hatch: 28, early: 0 }
-  - { name: 'Rouen', candle: 7, lockdown: 25, hatch: 28, early: 0 }
-  - { name: 'Runner', candle: 7, lockdown: 25, hatch: 28, early: 0 }
-  - { name: 'Swedish', candle: 7, lockdown: 25, hatch: 28, early: 0 }
-  - { name: 'White Layer', candle: 7, lockdown: 25, hatch: 28, early: 0 }
-  - { name: 'Toulouse goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
-  - { name: 'Dewlap Toulouse goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
+  - { name: 'Goose', candle: 7, lockdown: 27, hatch: 30, early: 2 }
 incubators: { }
 prices: { }
 # Colors to pick from when entering bands. The last three are metal bands.
@@ -53,3 +46,10 @@ count_error: 2
 egg_keep_days: 45
 # The order of the flocks, as asset IDs. Flocks that aren't in it come last.
 flock_order: []
+# The code of the currency and what is written in front of an amount.
+currency: USD
+currency_symbol: '$'
+# The unit that feed is bought and counted in, lb or kg.
+weight_unit: lb
+# Whether a login opens the dashboard and not the page of the account.
+login_dashboard: false

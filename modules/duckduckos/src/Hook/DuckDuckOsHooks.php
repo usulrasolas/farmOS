@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\duckduckos\Hook;
 
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\RouteMatchInterface;
@@ -19,7 +21,31 @@ class DuckDuckOsHooks {
 
   use StringTranslationTrait;
 
-  public function __construct(protected RouteMatchInterface $routeMatch) {}
+  public function __construct(
+    protected RouteMatchInterface $routeMatch,
+    protected ConfigFactoryInterface $configFactory,
+    protected ModuleExtensionList $moduleList,
+  ) {}
+
+  /**
+   * Implements hook_rebuild().
+   *
+   * The theme keeps the address of the logo, which has the folder of this
+   * module in it. So the address is corrected if the module was moved. Another
+   * logo is left alone.
+   */
+  #[Hook('rebuild')]
+  public function rebuild(): void {
+    $end = 'duckduckos/images/logo.svg';
+    $logo = $this->moduleList->getPath('duckduckos') . '/images/logo.svg';
+    $config = $this->configFactory->getEditable('gin.settings');
+    foreach (['logo.path', 'favicon.path'] as $key) {
+      $path = (string) $config->get($key);
+      if ($path !== $logo && str_ends_with($path, $end)) {
+        $config->set($key, $logo)->save();
+      }
+    }
+  }
 
   /**
    * Implements hook_page_attachments().

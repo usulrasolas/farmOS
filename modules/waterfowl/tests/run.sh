@@ -5,12 +5,22 @@
 #
 # Without a part it runs all of them. GitHub runs each part by itself, see
 # .github/workflows/waterfowl.yml. Everything this starts is removed at the end.
+#
+# With STOCK=1 in front it tests the two modules on farmOS as it is published,
+# in the folder where farmOS looks for added modules, without the fixes to
+# farmOS in this repository.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 image=farmos/farmos:4.x-dev
 name=waterfowl-tests-$$
-modules=/opt/drupal/web/profiles/farm/modules
+if [ "${STOCK:-}" = 1 ]; then
+  modules=/opt/drupal/web/modules/custom
+  mounts=(-v "$root/modules/waterfowl:$modules/waterfowl:ro" -v "$root/modules/duckduckos:$modules/duckduckos:ro")
+else
+  modules=/opt/drupal/web/profiles/farm/modules
+  mounts=(-v "$root/modules:$modules:ro")
+fi
 parts=("$@")
 [ ${#parts[@]} -gt 0 ] || parts=(code kernel browser)
 
@@ -21,7 +31,7 @@ cleanup() {
 trap cleanup EXIT
 
 docker network create "$name" > /dev/null
-docker run -d --name "$name-www" --network "$name" --network-alias www -v "$root/modules:$modules:ro" "$image" > /dev/null
+docker run -d --name "$name-www" --network "$name" --network-alias www "${mounts[@]}" "$image" > /dev/null
 
 # Run a command in the site's folder as the user of the web server, because the
 # browser tests make files that the web server has to change.

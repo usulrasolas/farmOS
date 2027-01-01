@@ -99,13 +99,6 @@ class FeedTest extends WaterfowlTestBase {
   }
 
   /**
-   * The five feeds that the farm uses are there from the start.
-   */
-  public function testDefaultFeeds(): void {
-    $this->assertSame(['Waterfowl', 'All-Flock', 'Feather-Fixer', 'Scratch', 'Fancy-Scratch'], $this->config('farm_waterfowl.settings')->get('feeds'));
-  }
-
-  /**
    * Flocks that eat together get one log, with a quantity for each feed.
    */
   public function testSharedFeedIsOneLog(): void {

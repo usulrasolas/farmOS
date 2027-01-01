@@ -10,10 +10,11 @@
    * Write what a button fills in.
    */
   function describe(part, values) {
+    const { symbol, weight } = drupalSettings.farmWaterfowl;
     const amount = part === 'feed'
-      ? [values.feed, `${values.bags ? `${values.bags} × ` : ''}${values.size} lb`]
+      ? [values.feed, `${values.bags ? `${values.bags} × ` : ''}${values.size} ${weight}`]
       : [`${values.number ? `${values.number} × ` : ''}${values.name}`];
-    return [...amount, values.cost ? `$${values.cost}` : ''].filter(Boolean).join(' · ');
+    return [...amount, values.cost ? `${symbol}${values.cost}` : ''].filter(Boolean).join(' · ');
   }
 
   Drupal.behaviors.farmWaterfowlPurchases = {
