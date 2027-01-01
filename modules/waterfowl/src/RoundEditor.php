@@ -31,10 +31,11 @@ class RoundEditor extends RecorderBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
+    Units $units,
     protected GroupMembershipInterface $groupMembership,
     protected BirdRegister $register,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $units);
   }
 
   /**

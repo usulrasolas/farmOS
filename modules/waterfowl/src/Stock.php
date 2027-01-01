@@ -50,6 +50,7 @@ class Stock {
     protected FeedGroups $feedGroups,
     protected AccountInterface $currentUser,
     protected TimeInterface $time,
+    protected Units $units,
   ) {}
 
   /**
@@ -89,7 +90,7 @@ class Stock {
   }
 
   /**
-   * Get how much is left of each feed, in pounds.
+   * Get how much is left of each feed, by weight.
    *
    * @return array
    *   Arrays from StockMath::feed(), keyed by feed, without a feed that was
@@ -124,7 +125,7 @@ class Stock {
       $days = [];
       foreach (array_filter($fed, $later) as $amount) {
         $day = Holds::day($amount['timestamp']);
-        $days[$day] = ($days[$day] ?? 0) + ($amount['material'] === $name && $amount['unit'] === Purchases::UNIT ? $amount['value'] : 0);
+        $days[$day] = ($days[$day] ?? 0) + ($amount['material'] === $name && $amount['unit'] === $this->units->weight() ? $amount['value'] : 0);
       }
       $start = Holds::day($since);
       // What was fed before a count on the same day is in the count.
@@ -158,12 +159,12 @@ class Stock {
     $parts = [];
     $money = Money::mayBeSeenBy($this->currentUser);
     foreach ($this->feed() as $name => ['left' => $left, 'days' => $days]) {
-      $values = ['@feed' => $name, '@left' => round($left)];
+      $values = ['@feed' => $name, '@left' => round($left), '@unit' => $this->units->weight()];
       if ($days !== NULL) {
-        $parts[] = $this->lasts($name, $days) . ($money ? ' ' . $this->t('(@left lb)', $values) : '');
+        $parts[] = $this->lasts($name, $days) . ($money ? ' ' . $this->t('(@left @unit)', $values) : '');
       }
       elseif ($money) {
-        $parts[] = $this->t('@feed @left lb', $values);
+        $parts[] = $this->t('@feed @left @unit', $values);
       }
     }
     if ($parts) {

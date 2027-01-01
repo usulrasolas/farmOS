@@ -109,3 +109,15 @@ farm_waterfowl.settings:
     egg_keep_days:
       type: integer
       label: 'Days after which eggs are never sold'
+    currency:
+      type: string
+      label: 'Code of the currency'
+    currency_symbol:
+      type: string
+      label: 'Sign of the currency'
+    weight_unit:
+      type: string
+      label: 'Unit that feed is bought and counted in'
+    login_dashboard:
+      type: boolean
+      label: 'Whether a login opens the dashboard'

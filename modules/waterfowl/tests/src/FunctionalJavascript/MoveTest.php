@@ -70,9 +70,9 @@ class MoveTest extends FarmWebDriverTestBase {
     $this->drupalGet('quick/birds');
     $page = $this->getSession()->getPage();
     $page->fillField('add[bands]', '1, 2');
-    $page->selectFieldOption('add[breed]', 'Runner');
+    $page->selectFieldOption('add[breed]', 'Duck');
     $page->selectFieldOption('add[flock]', 'Farm ducks');
-    $this->save('Added 2: Runner');
+    $this->save('Added 2: Duck');
 
     // A flock moves to a place that is typed, and lives there.
     $this->drupalGet('quick/move');
@@ -104,13 +104,13 @@ class MoveTest extends FarmWebDriverTestBase {
     $this->getSession()->executeScript("document.querySelectorAll('form.daily-round details').forEach((details) => { details.open = true; });");
     $page->fillField('move[bands]', '1');
     $this->pick('move[place]', 'Call duck pen');
-    $this->save('Say whether Runner 1 joins');
+    $this->save('Say whether Duck 1 joins');
     $page->pressButton('Change it');
     $this->assertSame('1', $page->findField('move[bands]')->getValue());
     $this->assertTrue($this->getSession()->wait(5000, "document.querySelector('.move__join input[value=stay]').offsetParent !== null"));
     $this->assertCount(2, $this->answers());
     $this->answer('Yes, they join Call ducks');
-    $this->save('Moved to Call duck pen, into Call ducks: Runner 1');
+    $this->save('Moved to Call duck pen, into Call ducks: Duck 1');
 
     // A bird can change flocks without a place, and a draft keeps the answer.
     $this->assertTrue($this->getSession()->wait(10000, "document.querySelector('[name=\"move[bands]\"]')?.value === ''"));
@@ -122,7 +122,7 @@ class MoveTest extends FarmWebDriverTestBase {
     $this->answer('Yes, they join Farm ducks');
     $this->drupalGet('quick/move');
     $this->assertCount(3, $this->answers());
-    $this->save('Moved to Farm ducks: Runner 1');
+    $this->save('Moved to Farm ducks: Duck 1');
 
     // Adults without bands aren't asked if they are inside, as young are.
     $this->drupalGet('quick/flocks');

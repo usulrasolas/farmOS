@@ -15,6 +15,10 @@ use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\PriceList;
+use Drupal\farm_waterfowl\Purchases;
+use Drupal\farm_waterfowl\Sales;
+use Drupal\farm_waterfowl\Stock;
+use Drupal\farm_waterfowl\Units;
 
 /**
  * Settings for the daily round, incubation and banding.
@@ -26,6 +30,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
     TypedConfigManagerInterface $typed_config_manager,
     protected FlockList $flockList,
     protected EntityTypeManagerInterface $entityTypeManager,
+    protected Units $units,
   ) {
     parent::__construct($config_factory, $typed_config_manager);
   }
@@ -113,7 +118,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
           '#title' => $this->t('Unit'),
           '#description' => $this->t('Amounts in different units can’t be added up, so avoid changing this once feed has been recorded.'),
           '#options' => array_combine(array_keys(FeedGroups::UNITS), array_keys(FeedGroups::UNITS)),
-          '#default_value' => $group['unit'] ?? 'lb',
+          '#default_value' => $group['unit'] ?? $this->units->weight(),
         ],
       ];
     }
@@ -212,7 +217,73 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       ];
     }
     $form['longitude']['#description'] = $this->t('In degrees, and below zero west of London, so everywhere in the United States. With both, the dashboard knows when the sun sets, and asks whether the birds are shut in. The nearest town is close enough. Leave both blank to turn that off.');
+    $form += $this->unitFields();
+    $form['login_dashboard'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Open the dashboard after a login'),
+      '#description' => $this->t('Otherwise farmOS opens the page of the account. A page that asked for the login always opens.'),
+      '#default_value' => $this->config('farm_waterfowl.settings')->get('login_dashboard') ?? FALSE,
+    ];
     return parent::buildForm($form, $form_state);
+  }
+
+  /**
+   * Build the boxes for the currency and the weight.
+   *
+   * Records keep the unit that they were saved with, and amounts in different
+   * units can't be added up. So a unit stays once there are records in it.
+   */
+  protected function unitFields(): array {
+    $used = $this->unitsUsed();
+    $fixed = $this->t('This can’t be changed any more, because there are records in it.');
+    return [
+      'currency' => [
+        '#type' => 'textfield',
+        '#title' => $this->t('Currency'),
+        '#description' => $used['currency'] ? $fixed : $this->t('The code with three letters, such as USD or EUR. It can’t be changed after the first sale or purchase.'),
+        '#default_value' => $this->units->currency(),
+        '#size' => 5,
+        '#maxlength' => 3,
+        '#pattern' => '[A-Z]{3}',
+        '#required' => TRUE,
+        '#disabled' => $used['currency'],
+      ],
+      'currency_symbol' => [
+        '#type' => 'textfield',
+        '#title' => $this->t('Sign of the currency'),
+        '#description' => $this->t('It is written in front of an amount, such as $ or €.'),
+        '#default_value' => $this->units->symbol(),
+        '#size' => 5,
+        '#maxlength' => 5,
+        '#required' => TRUE,
+      ],
+      'weight_unit' => [
+        '#type' => 'select',
+        '#title' => $this->t('Weight of feed'),
+        '#description' => $used['weight_unit'] ? $fixed : $this->t('For feed that is bought or left. It can’t be changed after the first purchase or count of feed. Each feeding group has its own unit for what it was fed.'),
+        '#options' => array_combine(Units::WEIGHTS, Units::WEIGHTS),
+        '#default_value' => $this->units->weight(),
+        '#disabled' => $used['weight_unit'],
+      ],
+    ];
+  }
+
+  /**
+   * Check which units are in records already.
+   *
+   * @return bool[]
+   *   Keyed by currency and weight_unit.
+   */
+  protected function unitsUsed(): array {
+    $exists = fn (array $labels) => (bool) $this->entityTypeManager->getStorage('quantity')->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('label', $labels, 'IN')
+      ->range(0, 1)
+      ->execute();
+    return [
+      'currency' => $exists([Sales::PRICE, Purchases::COST]),
+      'weight_unit' => $exists([Purchases::WEIGHT, Stock::FEED]),
+    ];
   }
 
   /**
@@ -224,7 +295,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       '#type' => 'table',
       '#attributes' => ['class' => ['waterfowl-breeds']],
       '#caption' => $this->t('Price list. The Sales form fills in the total from it, and you can still change that. A price for a breed goes before one without, and the oldest age that a bird has reached counts. To remove a price, blank it.'),
-      '#header' => [$this->t('What'), $this->t('Breed'), $this->t('From week'), $this->t('Price, $'), $this->t('For how many')],
+      '#header' => [$this->t('What'), $this->t('Breed'), $this->t('From week'), $this->t('Price, @symbol', ['@symbol' => $this->units->symbol()]), $this->t('For how many')],
     ];
     foreach ([...$this->config('farm_waterfowl.settings')->get('prices') ?? [], NULL, NULL, NULL] as $delta => $price) {
       // A breed that was renamed or removed stays, because a blank one would
@@ -257,7 +328,7 @@ class WaterfowlSettingsForm extends ConfigFormBase {
         ],
         'price' => [
           '#type' => 'textfield',
-          '#title' => $this->t('Price in dollars'),
+          '#title' => $this->t('Price'),
           '#title_display' => 'invisible',
           '#default_value' => $price['price'] ?? '',
           '#size' => 8,
@@ -397,6 +468,12 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       }
       $seen[$same] = TRUE;
     }
+    if (!preg_match('/^[A-Z]{3}$/D', (string) $form_state->getValue('currency'))) {
+      $form_state->setErrorByName('currency', $this->t('The currency must be three capital letters, such as USD.'));
+    }
+    if (preg_match('/[\d.,]/', (string) $form_state->getValue('currency_symbol'))) {
+      $form_state->setErrorByName('currency_symbol', $this->t('The sign of the currency can’t have a number, a point or a comma.'));
+    }
     $blank = array_map(fn (string $key) => trim((string) $form_state->getValue($key)) === '', ['latitude', 'longitude']);
     if ($blank[0] !== $blank[1]) {
       $form_state->setErrorByName($blank[0] ? 'latitude' : 'longitude', $this->t('Fill in both the latitude and the longitude, or neither.'));
@@ -439,6 +516,10 @@ class WaterfowlSettingsForm extends ConfigFormBase {
       ->set('egg_keep_days', (int) $form_state->getValue('egg_keep_days'))
       ->set('latitude', $degrees('latitude'))
       ->set('longitude', $degrees('longitude'))
+      ->set('currency', $form_state->getValue('currency'))
+      ->set('currency_symbol', trim((string) $form_state->getValue('currency_symbol')))
+      ->set('weight_unit', $form_state->getValue('weight_unit'))
+      ->set('login_dashboard', (bool) $form_state->getValue('login_dashboard'))
       ->save();
     parent::submitForm($form, $form_state);
   }

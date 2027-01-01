@@ -103,10 +103,11 @@ class BirdRecorder extends RecorderBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
+    Units $units,
     protected BirdRegister $register,
     protected Sales $sales,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $units);
   }
 
   /**
@@ -810,7 +811,7 @@ class BirdRecorder extends RecorderBase {
     ], fn (string $note) => $note !== '');
     $values += [
       'type' => Sales::TYPE,
-      'name' => $this->trimString($name . ($buyer === '' ? '' : " to $buyer") . ($price === NULL ? '' : ", \$$price"), 255),
+      'name' => $this->trimString($name . ($buyer === '' ? '' : " to $buyer") . ($price === NULL ? '' : ", {$this->units->symbol()}$price"), 255),
       'timestamp' => $promise === NULL ? $timestamp : (int) strtotime("$promise 12:00"),
       'status' => $promise === NULL ? 'done' : 'pending',
       'asset' => $assets,

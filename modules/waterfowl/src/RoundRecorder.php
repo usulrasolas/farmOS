@@ -100,6 +100,7 @@ class RoundRecorder extends RecorderBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
+    Units $units,
     protected Places $places,
     protected FeedGroups $feedGroups,
     protected BirdRecorder $birdRecorder,
@@ -107,7 +108,7 @@ class RoundRecorder extends RecorderBase {
     protected EggCheck $eggCheck,
     protected Photos $photos,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $units);
   }
 
   /**
@@ -367,8 +368,8 @@ class RoundRecorder extends RecorderBase {
         $parts[] = "$number " . RoundNames::stockEggs($labels[$kind], $number);
       }
       foreach ($part === 'left' ? $stock['feed'] : [] as $feed => $amount) {
-        $quantities[] = $this->feedQuantity(Stock::FEED, $amount, Purchases::UNIT, (string) $feed);
-        $parts[] = "$amount " . Purchases::UNIT . " $feed";
+        $quantities[] = $this->feedQuantity(Stock::FEED, $amount, $this->units->weight(), (string) $feed);
+        $parts[] = "$amount " . $this->units->weight() . " $feed";
       }
       if ($quantities) {
         $logs[] = $this->saveLog('observation', RoundNames::stock($part === 'used', $parts), [], $timestamp, $quantities);

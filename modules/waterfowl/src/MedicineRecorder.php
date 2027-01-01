@@ -56,12 +56,13 @@ class MedicineRecorder extends BirdRecorder {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
+    Units $units,
     BirdRegister $register,
     Sales $sales,
     protected FeedGroups $feedGroups,
     protected Holds $holds,
   ) {
-    parent::__construct($database, $entity_type_manager, $current_user, $time, $register, $sales);
+    parent::__construct($database, $entity_type_manager, $current_user, $time, $units, $register, $sales);
   }
 
   /**

@@ -17,6 +17,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\PurchaseRecorder;
 use Drupal\farm_waterfowl\Purchases as PurchaseReader;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
+use Drupal\farm_waterfowl\Units;
 
 /**
  * Purchases quick form.
@@ -54,6 +55,7 @@ class Purchases extends QuickFormBase {
     protected PurchaseRecorder $recorder,
     protected TimeInterface $time,
     protected UuidInterface $uuid,
+    protected Units $units,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -64,6 +66,8 @@ class Purchases extends QuickFormBase {
   public function buildForm(array $form, FormStateInterface $form_state) {
     $form = $this->birdForm($form, 'purchases', 'farm_waterfowl.purchases');
     $form['#attached']['library'][] = 'farm_waterfowl/purchases';
+    $form['#attached']['drupalSettings']['farmWaterfowl']['symbol'] = $this->units->symbol();
+    $form['#attached']['drupalSettings']['farmWaterfowl']['weight'] = $unit = $this->units->weight();
     $form['#attached']['drupalSettings']['farmWaterfowl']['recent'] = $this->purchases->recent();
 
     $feeds = $this->feedGroups->feeds();
@@ -75,8 +79,8 @@ class Purchases extends QuickFormBase {
     $form['feed']['hint'] = match (TRUE) {
       !$feeds && $may_set => $this->hint($this->t('There are no feeds to pick from yet. <a href=":url">Add your feeds</a> first, and they will show here.', [':url' => $settings->toString()])),
       !$feeds => $this->hint($this->t('There are no feeds to pick from yet. A manager can add them in the waterfowl settings.')),
-      $may_set => $this->hint($this->t('Loose feed? Leave Bags blank and enter all the lb. Another feed? <a href=":url">Add it to the list</a>.', [':url' => $settings->toString()])),
-      default => $this->hint($this->t('Loose feed? Leave Bags blank and enter all the lb.')),
+      $may_set => $this->hint($this->t('Loose feed? Leave Bags blank and enter all the @unit. Another feed? <a href=":url">Add it to the list</a>.', ['@unit' => $unit, ':url' => $settings->toString()])),
+      default => $this->hint($this->t('Loose feed? Leave Bags blank and enter all the @unit.', ['@unit' => $unit])),
     };
 
     $form['supplies'] = $this->card($this->t('Supplies'), 'item') + $this->rows('item', $this->t('More supplies'), $this->itemFields(...));
@@ -137,7 +141,7 @@ class Purchases extends QuickFormBase {
    * Build the boxes for one feed.
    */
   protected function feedFields(array $parents, array $feeds): array {
-    $size = $this->numberField($this->t('lb a bag'), [...$parents, 'size']);
+    $size = $this->numberField($this->t('@unit a bag', ['@unit' => $this->units->weight()]), [...$parents, 'size']);
     $size['#attributes']['inputmode'] = 'decimal';
     return [
       'feed' => $this->selectField($this->t('Which feed'), [...$parents, 'feed'], $feeds),
@@ -146,7 +150,7 @@ class Purchases extends QuickFormBase {
         '#attributes' => ['class' => ['daily-round__eggs', 'purchases__amounts']],
         'bags' => $this->numberField($this->t('Bags'), [...$parents, 'bags']),
         'size' => $size,
-        'cost' => $this->priceField([...$parents, 'cost'], $this->t('Cost for all, $')),
+        'cost' => $this->priceField($this->t('Cost for all, @symbol', ['@symbol' => $this->units->symbol()]), [...$parents, 'cost']),
       ],
     ];
   }
@@ -165,7 +169,7 @@ class Purchases extends QuickFormBase {
         '#type' => 'container',
         '#attributes' => ['class' => ['birds__pair']],
         'number' => $this->numberField($this->t('How many'), [...$parents, 'number']),
-        'cost' => $this->priceField([...$parents, 'cost'], $this->t('Cost for all, $')),
+        'cost' => $this->priceField($this->t('Cost for all, @symbol', ['@symbol' => $this->units->symbol()]), [...$parents, 'cost']),
       ],
       'kind' => $kind,
     ];

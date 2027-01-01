@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\farm_waterfowl\Hook;
 
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 
@@ -12,12 +13,18 @@ use Drupal\Core\Hook\Attribute\Hook;
  */
 class FormHooks {
 
+  public function __construct(
+    protected ConfigFactoryInterface $configFactory,
+  ) {}
+
   /**
    * Implements hook_form_FORM_ID_alter() for user_login_form.
    */
   #[Hook('form_user_login_form_alter')]
   public function userLoginFormAlter(array &$form): void {
-    $form['#submit'][] = [self::class, 'openDashboard'];
+    if ($this->configFactory->get('farm_waterfowl.settings')->get('login_dashboard') ?? TRUE) {
+      $form['#submit'][] = [self::class, 'openDashboard'];
+    }
   }
 
   /**

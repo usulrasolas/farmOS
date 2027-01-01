@@ -29,11 +29,6 @@ class Purchases {
   public const string ITEMS = 'Items';
   public const string COST = 'Cost';
 
-  /**
-   * The unit that feed is bought in.
-   */
-  public const string UNIT = 'lb';
-
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
   ) {}

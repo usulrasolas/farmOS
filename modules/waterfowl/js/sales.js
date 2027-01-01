@@ -33,7 +33,7 @@
           }
           const parts = [
             sale.kind === 'hatching' ? Drupal.t('@number hatching', { '@number': sale.number }) : Drupal.t('@number eggs', { '@number': sale.number }),
-            sale.price ? `$${sale.price}` : '',
+            sale.price ? `${drupalSettings.farmWaterfowl.symbol}${sale.price}` : '',
             flock ? flock.text.replace(/^– /, '') : '',
           ];
           bar.append(makeButton(parts.filter(Boolean).join(' · '), () => {

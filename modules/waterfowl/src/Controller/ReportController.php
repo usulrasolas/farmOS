@@ -21,6 +21,7 @@ use Drupal\farm_waterfowl\Night;
 use Drupal\farm_waterfowl\Purchases;
 use Drupal\farm_waterfowl\ReportMath;
 use Drupal\farm_waterfowl\Sky;
+use Drupal\farm_waterfowl\Units;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -40,6 +41,7 @@ class ReportController extends ControllerBase {
     protected TimeInterface $time,
     protected BirdRegister $register,
     protected Night $night,
+    protected Units $units,
   ) {}
 
   /**
@@ -412,12 +414,12 @@ class ReportController extends ControllerBase {
         'empty' => $this->text($this->t('No purchase in this period. Enter one on the <a href=":url">Purchases</a> form.', [':url' => $this->form('purchases')])),
       ]);
     }
-    $dollars = fn (float $cents): string => '$' . number_format($cents / 100, 2);
+    $unit = $this->units->weight();
     $row = fn (string|MarkupInterface $name, array $feed): array => [
       $name,
       ReportMath::format($feed['weight']),
-      $dollars($feed['cents']),
-      $feed['weight'] > 0 ? $dollars($feed['cents'] / $feed['weight']) : '–',
+      $this->units->money($feed['cents']),
+      $feed['weight'] > 0 ? $this->units->money($feed['cents'] / $feed['weight']) : '–',
     ];
     $all_feed = [
       'cents' => array_sum(array_column($feeds, 'cents')),
@@ -432,20 +434,20 @@ class ReportController extends ControllerBase {
     }
     $rows = [];
     foreach ($supplies as $kind => $cents) {
-      $rows[] = [Purchases::kinds()[$kind] ?? $this->t('Other supplies'), $dollars($cents)];
+      $rows[] = [Purchases::kinds()[$kind] ?? $this->t('Other supplies'), $this->units->money($cents)];
     }
     // The table above already has the total if there was only feed.
     if ($feeds && $supplies) {
-      array_unshift($rows, [$this->t('Feed'), $dollars($all_feed['cents'])]);
+      array_unshift($rows, [$this->t('Feed'), $this->units->money($all_feed['cents'])]);
     }
     if (count($rows) > 1) {
-      $rows[] = ['data' => [$this->t('All'), $dollars($all_feed['cents'] + array_sum($supplies))], 'class' => ['flock-reports__total']];
+      $rows[] = ['data' => [$this->t('All'), $this->units->money($all_feed['cents'] + array_sum($supplies))], 'class' => ['flock-reports__total']];
     }
     return $this->card('spending', $title, [
-      'feed' => $feeds ? $this->table([$this->t('Feed'), Purchases::UNIT, $this->t('Cost'), $this->t('Cost a lb')], $feed_rows) : [],
+      'feed' => $feeds ? $this->table([$this->t('Feed'), $unit, $this->t('Cost'), $this->t('Cost a @unit', ['@unit' => $unit])], $feed_rows) : [],
       'all' => $rows ? $this->table([$this->t('What'), $this->t('Cost')], $rows) : [],
       'how' => $this->how([
-        $this->t('Cost a lb = all that was paid for a feed ÷ all the lb of it that were bought.'),
+        $this->t('Cost a @unit = all that was paid for a feed ÷ all the @unit of it that were bought.', ['@unit' => $unit]),
         $this->t('It counts on the day it was bought, and not when it was fed or used.'),
         $this->t('How long the rest lasts is on the daily round, and it is only rough.'),
       ]),
@@ -456,7 +458,7 @@ class ReportController extends ControllerBase {
    * Write an income, or a dash if no sale has a price.
    */
   protected function money(array $kind): string {
-    return $kind['unpriced'] === $kind['sales'] ? '–' : '$' . number_format($kind['cents'] / 100, 2);
+    return $kind['unpriced'] === $kind['sales'] ? '–' : $this->units->money($kind['cents']);
   }
 
   /**

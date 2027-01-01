@@ -7,7 +7,6 @@
 
 declare(strict_types=1);
 
-use Drupal\Component\Serialization\Yaml;
 use Drupal\farm_waterfowl\BandList;
 use Drupal\farm_waterfowl\BirdRecorder;
 use Drupal\farm_waterfowl\BirdRegister;
@@ -51,9 +50,21 @@ function farm_waterfowl_post_update_feed_list() {
 function farm_waterfowl_post_update_incubation() {
   \Drupal::service('module_installer')->install(['farm_animal', 'farm_inventory', 'farm_parent']);
 
-  // Read the new settings from the module, so that they are listed once.
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
-  $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
+  // What these settings were when this was added. Later ones don't matter here.
+  $defaults = [
+    'breeds' => [
+      ['name' => 'Call duck', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 2],
+      ['name' => 'Mixed farm duck', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 0],
+      ['name' => 'Golden 300', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 0],
+      ['name' => 'Rouen', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 0],
+      ['name' => 'Runner', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 0],
+      ['name' => 'Swedish', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 0],
+      ['name' => 'White Layer', 'candle' => 7, 'lockdown' => 25, 'hatch' => 28, 'early' => 0],
+      ['name' => 'Toulouse goose', 'candle' => 7, 'lockdown' => 27, 'hatch' => 30, 'early' => 2],
+      ['name' => 'Dewlap Toulouse goose', 'candle' => 7, 'lockdown' => 27, 'hatch' => 30, 'early' => 2],
+    ],
+    'incubators' => [],
+  ];
   $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
   foreach (['breeds', 'incubators'] as $key) {
     if ($config->get($key) === NULL) {
@@ -63,9 +74,39 @@ function farm_waterfowl_post_update_incubation() {
   $config->save();
 
   // Add the new types, and then the fields that their plugins define.
-  foreach (['asset' => 'asset.type.egg_batch', 'log' => 'log.type.incubation'] as $entity_type => $name) {
+  $types = [
+    'asset' => [
+      'langcode' => 'en',
+      'status' => TRUE,
+      'dependencies' => [
+        'enforced' => [
+          'module' => ['farm_waterfowl'],
+        ],
+      ],
+      'id' => 'egg_batch',
+      'label' => 'Egg batch',
+      'description' => '',
+      'new_revision' => TRUE,
+    ],
+    'log' => [
+      'langcode' => 'en',
+      'status' => TRUE,
+      'dependencies' => [
+        'module' => ['farm_log'],
+        'enforced' => [
+          'module' => ['farm_waterfowl'],
+        ],
+      ],
+      'id' => 'incubation',
+      'label' => 'Incubation',
+      'description' => '',
+      'name_pattern' => 'Incubation log [log:id]',
+      'workflow' => 'farm_log_workflow',
+      'new_revision' => TRUE,
+    ],
+  ];
+  foreach ($types as $entity_type => $values) {
     $storage = \Drupal::entityTypeManager()->getStorage("{$entity_type}_type");
-    $values = Yaml::decode((string) file_get_contents("$path/$name.yml"));
     if (!$storage->load($values['id'])) {
       $storage->create($values)->save();
       \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition($entity_type), ['farm_waterfowl']);
@@ -78,12 +119,10 @@ function farm_waterfowl_post_update_incubation() {
  */
 function farm_waterfowl_post_update_banding() {
   \Drupal::service('module_installer')->install(['farm_id_tag']);
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
-  $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
   $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
-  foreach (['band_weeks', 'band_again_days', 'count_error'] as $key) {
+  foreach (['band_weeks' => 9, 'band_again_days' => 7, 'count_error' => 2] as $key => $value) {
     if ($config->get($key) === NULL) {
-      $config->set($key, $defaults[$key]);
+      $config->set($key, $value);
     }
   }
   $config->save();
@@ -103,9 +142,25 @@ function farm_waterfowl_post_update_banding() {
 function farm_waterfowl_post_update_split_band_colors() {
   $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
   if ($config->get('band_colors') === NULL) {
-    $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
-    $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
-    $config->set('band_colors', $defaults['band_colors'])->save();
+    $config->set('band_colors', [
+      'Red',
+      'Orange',
+      'Yellow',
+      'Green',
+      'Light green',
+      'Blue',
+      'Light blue',
+      'Teal',
+      'Purple',
+      'Pink',
+      'White',
+      'Black',
+      'Gray',
+      'Brown',
+      'Silver',
+      'Gold',
+      'Copper',
+    ])->save();
   }
   $colors = $config->get('band_colors');
 
@@ -151,13 +206,10 @@ function farm_waterfowl_post_update_split_band_colors() {
  * Add how many days before the hatch day to start watching for each breed.
  */
 function farm_waterfowl_post_update_watch_for_hatch() {
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
-  $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
-  $early = array_column($defaults['breeds'], 'early', 'name');
   $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
   $breeds = $config->get('breeds') ?? [];
   foreach ($breeds as &$breed) {
-    $days = $early[$breed['name']] ?? (preg_match('/goose|geese/i', $breed['name']) ? 2 : 0);
+    $days = preg_match('/^call duck$|goose|geese/i', $breed['name']) ? 2 : 0;
     // Watching doesn't start before the eggs are in the hatcher.
     $breed['early'] ??= max(0, min($days, $breed['hatch'] - $breed['lockdown']));
   }
@@ -183,14 +235,27 @@ function farm_waterfowl_post_update_medicine() {
  * Install what sales need.
  */
 function farm_waterfowl_post_update_sales() {
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
   $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
   if ($config->get('egg_keep_days') === NULL) {
-    $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
-    $config->set('egg_keep_days', $defaults['egg_keep_days'])->save();
+    $config->set('egg_keep_days', 45)->save();
   }
   $storage = \Drupal::entityTypeManager()->getStorage('log_type');
-  $values = Yaml::decode((string) file_get_contents("$path/log.type.waterfowl_sale.yml"));
+  $values = [
+    'langcode' => 'en',
+    'status' => TRUE,
+    'dependencies' => [
+      'module' => ['farm_log'],
+      'enforced' => [
+        'module' => ['farm_waterfowl'],
+      ],
+    ],
+    'id' => 'waterfowl_sale',
+    'label' => 'Sale',
+    'description' => '',
+    'name_pattern' => 'Sale [log:id]',
+    'workflow' => 'farm_log_workflow',
+    'new_revision' => TRUE,
+  ];
   if (!$storage->load($values['id'])) {
     $storage->create($values)->save();
     \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition('log'), ['farm_waterfowl']);
@@ -201,9 +266,23 @@ function farm_waterfowl_post_update_sales() {
  * Install what purchases need.
  */
 function farm_waterfowl_post_update_purchases() {
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
   $storage = \Drupal::entityTypeManager()->getStorage('log_type');
-  $values = Yaml::decode((string) file_get_contents("$path/log.type.waterfowl_purchase.yml"));
+  $values = [
+    'langcode' => 'en',
+    'status' => TRUE,
+    'dependencies' => [
+      'module' => ['farm_log'],
+      'enforced' => [
+        'module' => ['farm_waterfowl'],
+      ],
+    ],
+    'id' => 'waterfowl_purchase',
+    'label' => 'Purchase',
+    'description' => '',
+    'name_pattern' => 'Purchase [log:id]',
+    'workflow' => 'farm_log_workflow',
+    'new_revision' => TRUE,
+  ];
   if (!$storage->load($values['id'])) {
     $storage->create($values)->save();
     \Drupal::service('entity.bundle_plugin_installer')->installBundles(\Drupal::entityTypeManager()->getDefinition('log'), ['farm_waterfowl']);
@@ -216,9 +295,7 @@ function farm_waterfowl_post_update_purchases() {
 function farm_waterfowl_post_update_running_average() {
   $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
   if ($config->get('count_days') === NULL) {
-    $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
-    $defaults = Yaml::decode((string) file_get_contents("$path/farm_waterfowl.settings.yml"));
-    $config->set('count_days', $defaults['count_days'])->save();
+    $config->set('count_days', 5)->save();
   }
 }
 
@@ -251,11 +328,36 @@ function farm_waterfowl_post_update_loss_cause() {
  * Add the role that sees sales and spending.
  */
 function farm_waterfowl_post_update_money_role() {
-  $path = \Drupal::service('extension.list.module')->getPath('farm_waterfowl') . '/config/install';
   $storage = \Drupal::entityTypeManager()->getStorage('user_role');
-  $values = Yaml::decode((string) file_get_contents("$path/user.role.waterfowl_money.yml"));
+  $values = [
+    'langcode' => 'en',
+    'status' => TRUE,
+    'dependencies' => [
+      'enforced' => [
+        'module' => ['farm_waterfowl'],
+      ],
+    ],
+    'id' => 'waterfowl_money',
+    'label' => 'Sees sales and spending',
+    'weight' => 5,
+    'is_admin' => FALSE,
+    'permissions' => ['see waterfowl money'],
+  ];
   if (!$storage->load($values['id'])) {
     $storage->create($values)->save();
   }
   return 'Only managers see sales, purchases and prices now. Give others the role "Sees sales and spending" to let them see and enter these.';
+}
+
+/**
+ * Keep dollars, pounds and the dashboard after a login, which are settings now.
+ */
+function farm_waterfowl_post_update_units() {
+  $config = \Drupal::configFactory()->getEditable('farm_waterfowl.settings');
+  foreach (['currency' => 'USD', 'currency_symbol' => '$', 'weight_unit' => 'lb', 'login_dashboard' => TRUE] as $key => $value) {
+    if ($config->get($key) === NULL) {
+      $config->set($key, $value);
+    }
+  }
+  $config->save();
 }

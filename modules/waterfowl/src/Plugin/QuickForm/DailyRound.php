@@ -28,6 +28,7 @@ use Drupal\farm_waterfowl\RoundSummary;
 use Drupal\farm_waterfowl\Stock;
 use Drupal\farm_waterfowl\Traits\PhoneFormTrait;
 use Drupal\farm_waterfowl\Traits\ReminderListTrait;
+use Drupal\farm_waterfowl\Units;
 
 /**
  * Daily round quick form.
@@ -72,6 +73,7 @@ class DailyRound extends QuickFormBase {
     protected TimeInterface $time,
     protected Reminders $reminders,
     protected RoundSummary $summary,
+    protected Units $units,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition, $entity_type_manager, $current_user);
   }
@@ -364,7 +366,7 @@ class DailyRound extends QuickFormBase {
     ];
     foreach ($this->feedGroups->feeds() as $feed) {
       $key = Stock::feedKey($feed);
-      $field = $this->numberField($this->t('@feed left, lb', ['@feed' => $feed]), ['stock', 'feed', $key]);
+      $field = $this->numberField($this->t('@feed left, @unit', ['@feed' => $feed, '@unit' => $this->units->weight()]), ['stock', 'feed', $key]);
       $field['#attributes']['inputmode'] = 'decimal';
       $card['count']['feed'][$key] = $field;
     }

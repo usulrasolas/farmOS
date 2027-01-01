@@ -31,6 +31,7 @@ class ForSale {
     protected PriceList $prices,
     protected FlockReports $reports,
     protected TimeInterface $time,
+    protected Units $units,
   ) {}
 
   /**
@@ -224,10 +225,10 @@ class ForSale {
       return '';
     }
     [$amount, $per] = $price;
-    $dollars = '$' . (fmod($amount, 1.0) ? number_format($amount, 2) : number_format($amount));
+    $money = $this->units->symbol() . (fmod($amount, 1.0) ? number_format($amount, 2) : number_format($amount));
     return ', ' . ($per === 1
-      ? $this->t('@price each', ['@price' => $dollars])
-      : $this->t('@price for @number', ['@price' => $dollars, '@number' => $per]));
+      ? $this->t('@price each', ['@price' => $money])
+      : $this->t('@price for @number', ['@price' => $money, '@number' => $per]));
   }
 
 }
