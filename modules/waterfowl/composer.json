@@ -1,0 +1,13 @@
+{
+    "name": "drupal/farm_waterfowl",
+    "description": "Phone-friendly daily round, incubation, banding, medicine, sales and purchases forms, and reports, for waterfowl flocks in farmOS.",
+    "type": "drupal-module",
+    "license": "GPL-2.0-or-later",
+    "support": {
+        "source": "https://github.com/usulrasolas/farmOS",
+        "issues": "https://github.com/usulrasolas/farmOS/issues"
+    },
+    "require": {
+        "farmos/farmos": "^4"
+    }
+}
