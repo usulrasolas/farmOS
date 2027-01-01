@@ -21,7 +21,7 @@ class AirPhotosTest extends FarmWebDriverTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['farm_waterfowl', 'farm_land', 'farm_ui_map'];
+  protected static $modules = ['farm_waterfowl', 'farm_land', 'farm_ui_dashboard', 'farm_ui_map'];
 
   /**
    * Tests that the photos lie between the base map and the locations.
