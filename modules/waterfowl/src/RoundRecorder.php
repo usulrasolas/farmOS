@@ -9,7 +9,6 @@ use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\asset\Entity\AssetInterface;
-use Drupal\farm_location\AssetLocationInterface;
 use Drupal\fraction\Fraction;
 use Drupal\log\Entity\LogInterface;
 use Drupal\quantity\Entity\QuantityInterface;
@@ -101,7 +100,7 @@ class RoundRecorder extends RecorderBase {
     EntityTypeManagerInterface $entity_type_manager,
     AccountInterface $current_user,
     TimeInterface $time,
-    protected AssetLocationInterface $assetLocation,
+    protected Places $places,
     protected FeedGroups $feedGroups,
     protected BirdRecorder $birdRecorder,
     protected Reminders $reminders,
@@ -580,7 +579,7 @@ class RoundRecorder extends RecorderBase {
       'name' => $this->trimString($name, 255),
       'timestamp' => $timestamp,
       'asset' => $flocks,
-      'location' => count($flocks) === 1 ? $this->assetLocation->getLocation($flocks[0], $timestamp) : [],
+      'location' => count($flocks) === 1 ? array_values($this->places->movedTo($flocks[0], $timestamp)) : [],
       'quantity' => $quantities,
     ]);
   }

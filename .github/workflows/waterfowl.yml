@@ -15,13 +15,20 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.part }}
+    name: ${{ matrix.part }}${{ matrix.stock == '1' && ', unmodified farmOS' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         part: [code, kernel, browser]
+        # 1 is farmOS as it is published, without this fork's fixes to it.
+        stock: ['0', '1']
+        exclude:
+          - part: code
+            stock: '1'
     steps:
       - uses: actions/checkout@v7
       - run: modules/waterfowl/tests/run.sh ${{ matrix.part }}
+        env:
+          STOCK: ${{ matrix.stock }}

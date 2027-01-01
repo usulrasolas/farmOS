@@ -14,7 +14,7 @@ use Drupal\Core\Database\Connection;
  * least one query. This reads all moves with three queries instead, and finds
  * the last one before a time with a binary search.
  *
- * The rules are those of farmOS: only logs that are done count, the last one
+ * The rules are those of farmOS, but for flocks inside flocks: only logs that are done count, the last one
  * decides, and of two at the same time the one with the higher ID is the last.
  * An asset is where its own last movement or the last one of any group above it
  * put it, whichever is later. A fixed asset has no location.

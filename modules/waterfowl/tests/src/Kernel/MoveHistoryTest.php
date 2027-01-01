@@ -7,7 +7,10 @@ namespace Drupal\Tests\farm_waterfowl\Kernel;
 use Drupal\asset\Entity\Asset;
 use Drupal\asset\Entity\AssetInterface;
 use Drupal\farm_group\GroupMembershipInterface;
+use Drupal\farm_location\AssetLocation;
 use Drupal\farm_location\AssetLocationInterface;
+use Drupal\farm_location\LogLocationInterface;
+use Drupal\farm_log\LogQueryFactoryInterface;
 use Drupal\farm_waterfowl\MoveHistory;
 use Drupal\farm_waterfowl\Places;
 use Drupal\log\Entity\Log;
@@ -15,7 +18,11 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests that all moves read at once give the same answers as farmOS.
+ * Tests that all moves read at once give the same answers as one log at a time.
+ *
+ * The lookup of a single asset's last movement in farmOS is asked about the
+ * asset and each flock around it. For an asset that isn't in a flock inside
+ * another flock, farmOS has to say the same by itself.
  */
 #[Group('farm')]
 #[RunTestsInSeparateProcesses]
@@ -24,7 +31,7 @@ class MoveHistoryTest extends WaterfowlTestBase {
   /**
    * Random moves of birds, pairs and flocks, some at the same second.
    */
-  public function testSameAsFarm(): void {
+  public function testSameAsOneByOne(): void {
     // The same moves in every run.
     mt_srand(20261230);
     $pick = fn (array $from) => $from[mt_rand(0, count($from) - 1)];
@@ -60,29 +67,60 @@ class MoveHistoryTest extends WaterfowlTestBase {
     $membership = \Drupal::service(GroupMembershipInterface::class);
     $location = \Drupal::service(AssetLocationInterface::class);
     $places = \Drupal::service(Places::class);
-    $ids = fn (array $assets) => array_map(fn (AssetInterface $asset) => (int) $asset->id(), array_values($assets));
-    $sorted = function (array $assets) use ($ids): array {
-      $list = $ids($assets);
-      sort($list);
-      return $list;
+    // Without the part of farmOS that looks at groups.
+    $single = new AssetLocation(
+      \Drupal::service(LogLocationInterface::class),
+      \Drupal::service(LogQueryFactoryInterface::class),
+      \Drupal::entityTypeManager(),
+      \Drupal::time(),
+      \Drupal::database(),
+    );
+    $around = function (AssetInterface $asset, int $time) use (&$around, $membership): array {
+      $found = [$asset->id() => $asset];
+      foreach ($membership->getGroup($asset, $time) as $group) {
+        $found += $around($group, $time);
+      }
+      return $found;
     };
-    $seen = 0;
+    $slowly = function (AssetInterface $asset, int $time) use ($single, $around): array {
+      if ($asset->get('is_fixed')->value) {
+        return [];
+      }
+      $logs = array_filter(array_map(fn (AssetInterface $each) => $single->getMovementLog($each, $time), $around($asset, $time)));
+      usort($logs, fn ($a, $b) => [$b->get('timestamp')->value, $b->id()] <=> [$a->get('timestamp')->value, $a->id()]);
+      return $logs ? $logs[0]->get('location')->referencedEntities() : [];
+    };
+    $ids = fn (array $assets) => array_map(fn (AssetInterface $asset) => (int) $asset->id(), array_values($assets));
+    $seen = $nested = 0;
     foreach (range($start - 10, $start + 250, 20) as $time) {
+      $there = [];
       foreach ([...$flocks, ...$pairs, ...$birds] as $asset) {
         $case = $asset->label() . ' at ' . ($time - $start);
         $this->assertSame($ids($membership->getGroup($asset, $time)), $history->groups((int) $asset->id(), $time), $case);
-        $expected = $ids($location->getLocation($asset, $time));
+        $expected = $ids($slowly($asset, $time));
         $this->assertSame($expected, $history->locations((int) $asset->id(), $time), $case);
+        $this->assertSame($expected, $ids($places->movedTo($asset, $time)), $case);
+        foreach ($expected as $pen) {
+          $there[$pen][] = (int) $asset->id();
+        }
         $seen += count($expected);
-        $this->assertSame($sorted($places->sharedWith($asset, $time)), $sorted($places->during(fn () => $places->sharedWith($asset, $time))), $case);
+        // The asset, its flock, and the flock around that.
+        if (count($around($asset, $time)) > 2) {
+          $nested++;
+        }
+        else {
+          $this->assertSame($expected, $ids($location->getLocation($asset, $time)), $case);
+        }
       }
       foreach ($pens as $pen) {
-        $this->assertSame($sorted($location->getAssetsByLocation([$pen], $time)), $history->in((int) $pen->id(), $time), $pen->label() . ' at ' . ($time - $start));
-        $this->assertSame($sorted($places->at($pen, $time)), $sorted($places->during(fn () => $places->at($pen, $time))));
+        $expected = $there[$pen->id()] ?? [];
+        sort($expected);
+        $this->assertSame($expected, $history->in((int) $pen->id(), $time), $pen->label() . ' at ' . ($time - $start));
       }
     }
     // Make sure that this compared something.
     $this->assertGreaterThan(50, $seen);
+    $this->assertGreaterThan(10, $nested);
   }
 
 }

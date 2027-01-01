@@ -13,7 +13,6 @@ use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\asset\Entity\AssetInterface;
-use Drupal\farm_location\AssetLocationInterface;
 use Drupal\farm_quick\Attribute\QuickForm;
 use Drupal\farm_quick\Plugin\QuickForm\QuickFormBase;
 use Drupal\farm_waterfowl\BirdRecorder;
@@ -22,6 +21,7 @@ use Drupal\farm_waterfowl\FeedGroups;
 use Drupal\farm_waterfowl\FlockList;
 use Drupal\farm_waterfowl\Holds;
 use Drupal\farm_waterfowl\InvalidRoundException;
+use Drupal\farm_waterfowl\Places;
 use Drupal\farm_waterfowl\Reminders;
 use Drupal\farm_waterfowl\RoundRecorder;
 use Drupal\farm_waterfowl\RoundSummary;
@@ -65,7 +65,7 @@ class DailyRound extends QuickFormBase {
     protected FlockList $flockList,
     protected FeedGroups $feedGroups,
     protected RoundRecorder $recorder,
-    protected AssetLocationInterface $assetLocation,
+    protected Places $places,
     protected UuidInterface $uuid,
     protected BirdRegister $register,
     protected Holds $holds,
@@ -376,7 +376,7 @@ class DailyRound extends QuickFormBase {
    */
   protected function flockCard(AssetInterface $flock, array $members, array $today, int $unbanded): array {
     $id = $flock->id();
-    $places = array_map(fn (AssetInterface $place) => $place->label(), $this->assetLocation->getLocation($flock));
+    $places = array_map(fn (AssetInterface $place) => $place->label(), $this->places->movedTo($flock, $this->time->getCurrentTime()));
     $card = [
       '#type' => 'fieldset',
       '#title' => $this->name($flock->label()),
