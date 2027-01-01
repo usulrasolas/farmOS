@@ -36,6 +36,10 @@ services:
   Drupal\farm_waterfowl\LossWatch: ~
   Drupal\farm_waterfowl\Night: ~
   Drupal\farm_waterfowl\Units: ~
+  Drupal\farm_waterfowl\AirPhotos: ~
+  Drupal\farm_waterfowl\EventSubscriber\AirPhotoSubscriber:
+    tags:
+      - { name: event_subscriber }
   Drupal\farm_waterfowl\EventSubscriber\MoneyQuerySubscriber:
     tags:
       - { name: event_subscriber }

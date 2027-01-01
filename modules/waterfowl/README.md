@@ -807,6 +807,39 @@ If **Open the dashboard after a login** is on in the settings, a login opens the
 dashboard, or the page that asked for the login. On **Hatch results**
 each row is a card.
 
+### Air photos on the map
+
+Maps can show air photos that the site serves by itself, so the farm has a map
+background without internet. OpenStreetMap stays underneath and fills in around
+the photos when there is internet. Each photo is a layer in the group "Air
+photos" of the map's list of layers, and a layer higher in the list covers the
+ones below it.
+
+`scripts/air_photos.py` cuts one photo into map tiles. For a farm in the United
+States, two free sources are:
+
+- NAIP, from the USDA. It has no copyright. The
+  [Planetary Computer](https://planetarycomputer.microsoft.com/dataset/naip)
+  lists the GeoTIFF files for a place.
+- The state's GIS office. Many have an ArcGIS image server, whose address ends in
+  `/ImageServer`. Check that its terms let you keep a copy.
+
+Commercial maps such as Google or Mapbox don't allow copies like this.
+
+```sh
+pip install rasterio pillow
+python3 scripts/air_photos.py https://example.com/photo.tif air-photos/naip-2023 \
+  --area -94.01 35.01 -94.00 35.02 \
+  --title "Summer 2023" --attribution "USDA NAIP, September 2023" --visible
+```
+
+Copy the folder `air-photos` into the public files of the site
+(`web/sites/default/files`), let the web server read it, and run `drush cr`. To
+take a photo away, delete its folder and run `drush cr`. Anyone who can reach the
+site can open the tiles without signing in, as with other public files. The area
+is rounded outward to whole tiles, and one square kilometer takes about 4 MB for
+each photo at zoom level 19.
+
 ### Warning of a missing backup
 
 The backup runs outside this site. If it writes the time of each good backup to a file,
