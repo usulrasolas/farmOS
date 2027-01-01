@@ -18,6 +18,7 @@ dependencies:
   - farm:farm_input
   - farm:farm_inventory
   - farm:farm_location
+  - farm:farm_map
   - farm:farm_material_type
   - farm:farm_medical
   - farm:farm_observation

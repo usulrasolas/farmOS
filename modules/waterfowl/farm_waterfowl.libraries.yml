@@ -1,3 +1,10 @@
+air_photos:
+  js:
+    js/air_photos.js: { }
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - farm_map/farm_map
 daily_round:
   css:
     theme:
