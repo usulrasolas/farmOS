@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Waterfowl: safer daily round, shorter dashboard, tests on GitHub #29](https://github.com/usulrasolas/farmOS/pull/29)
 - [Waterfowl: list for buyers, unusual deaths, hatch planner and shutting in #30](https://github.com/usulrasolas/farmOS/pull/30)
 - [Waterfowl: photos, trading cards, days to the hatch and when predators come #31](https://github.com/usulrasolas/farmOS/pull/31)
-- [Waterfowl: composer.json for both modules, and tests on unmodified farmOS #37](https://github.com/usulrasolas/farmOS/pull/37)
+- [Waterfowl: a composer.json, and tests on unmodified farmOS #37](https://github.com/usulrasolas/farmOS/pull/37)
 
 ### Changed
 
