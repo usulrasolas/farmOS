@@ -31,6 +31,7 @@ class InstallTest extends KernelTestBase {
    * Test the settings before, during and after.
    */
   public function testInstallAndUninstall(): void {
+    $this->installConfig(['system']);
     $this->config('system.site')->set('name', 'Before')->save();
     $this->config('gin.settings')->set('logo.path', 'old.png')->set('enable_darkmode', '0')->save();
     require_once dirname(__DIR__, 3) . '/duckduckos.install';
