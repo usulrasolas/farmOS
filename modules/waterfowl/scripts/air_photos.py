@@ -70,6 +70,16 @@ def read_file(path, bounds, pixels):
     return Image.fromarray(numpy.moveaxis(data, 0, 2))
 
 
+def moved(bounds, shift, lat):
+    """Return where to read a square of a photo that has to move by a shift.
+
+    The shift is in meters on the ground, to the east and to the north. The web
+    map's own meters are longer than that by 1 / cos(latitude).
+    """
+    east, north = (meters / math.cos(math.radians(lat)) for meters in shift)
+    return (bounds[0] - east, bounds[1] - north, bounds[2] - east, bounds[3] - north)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('source', help='a GeoTIFF (file or web address), or an address that ends in /ImageServer')
@@ -78,6 +88,7 @@ def main():
     parser.add_argument('--title', required=True, help='the name in the list of layers')
     parser.add_argument('--attribution', required=True, help='who made the photo, shown on the map')
     parser.add_argument('--zoom', type=int, default=19, help='the deepest zoom level: 19 is 0.24 m a pixel at 36 degrees, 18 is 0.49 m')
+    parser.add_argument('--shift', nargs=2, type=float, default=(0, 0), metavar=('EAST', 'NORTH'), help='move the photo by this many meters on the ground, to line it up with another')
     parser.add_argument('--weight', type=int, default=0, help='a layer with a higher number lies on top')
     parser.add_argument('--visible', action='store_true', help='show it when a map opens')
     parser.add_argument('--quality', type=int, default=80)
@@ -98,7 +109,7 @@ def main():
     for row in range(rows):
         for column in range(columns):
             bounds = tile_bounds(first_x + column, first_y + row, BLOCK_ZOOM)
-            block = read(options.source, bounds, pixels)
+            block = read(options.source, moved(bounds, options.shift, (south + north) / 2), pixels)
             # Servers answer with an even color where they have no photo.
             if max(high - low for low, high in block.getextrema()) < 8:
                 raise SystemExit('The photo does not cover the whole area.')

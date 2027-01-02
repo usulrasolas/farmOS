@@ -48,7 +48,9 @@ class AirPhotos {
       $layers[] = [
         'title' => Html::escape($layer['title']),
         'attribution' => Html::escape($layer['attribution']),
-        'url' => $this->fileUrlGenerator->generateString(self::FOLDER . '/' . $name) . '/{z}/{x}/{y}.webp',
+        // Browsers keep tiles for weeks. A photo that was made again gets a new
+        // address, so that a map never mixes its old and new tiles.
+        'url' => $this->fileUrlGenerator->generateString(self::FOLDER . '/' . $name) . '/{z}/{x}/{y}.webp?v=' . filemtime($file),
         'extent' => array_map(floatval(...), $layer['extent']),
         'min_zoom' => $layer['min_zoom'],
         'max_zoom' => $layer['max_zoom'],

@@ -62,7 +62,8 @@ class AirPhotosTest extends WaterfowlTestBase {
     $this->assertSame(['Bottom', 'Summer &lt;2023&gt;'], array_column($layers, 'title'));
     $this->assertSame([FALSE, TRUE], array_column($layers, 'visible'));
     $this->assertSame('USDA &amp; others', $layers[1]['attribution']);
-    $this->assertStringEndsWith('/air-photos/summer/{z}/{x}/{y}.webp', $layers[1]['url']);
+    $made = filemtime(AirPhotos::FOLDER . '/summer/layer.json');
+    $this->assertStringEndsWith('/air-photos/summer/{z}/{x}/{y}.webp?v=' . $made, $layers[1]['url']);
     $this->assertStringStartsWith('/', $layers[1]['url']);
 
     $attached = $this->attached();
