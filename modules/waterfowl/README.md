@@ -833,6 +833,12 @@ python3 scripts/air_photos.py https://example.com/photo.tif air-photos/naip-2023
   --title "Summer 2023" --attribution "USDA NAIP, September 2023" --visible
 ```
 
+Photos of one place can lie a meter or two apart. To line them up, take the most
+exact one as the reference, measure how far the same spot on the ground lies from
+it in the others, and make those again with `--shift EAST NORTH`, in meters. Measure
+at road edges, driveways and slabs. Roofs and treetops lean away from the plane, so
+they can still differ a little after the ground lines up.
+
 Copy the folder `air-photos` into the public files of the site
 (`web/sites/default/files`), let the web server read it, and run `drush cr`. To
 take a photo away, delete its folder and run `drush cr`. Anyone who can reach the
