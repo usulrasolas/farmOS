@@ -1,4 +1,7 @@
 air_photos:
+  css:
+    theme:
+      css/air_photos.css: { }
   js:
     js/air_photos.js: { }
   dependencies:

@@ -1,0 +1,14 @@
+/**
+ * @file
+ * Keeps the map's list of layers readable on top of an air photo.
+ *
+ * The list is see-through, and other map buttons and labels lie on top of it.
+ */
+
+.map-with-ol-side-panel:not(.ol-side-panel-collapsed) .ol-side-panel {
+  z-index: 10;
+}
+
+.map-with-ol-side-panel:not(.ol-side-panel-collapsed) .ol-side-panel-content {
+  background-color: var(--gin-bg-layer, #fff);
+}
